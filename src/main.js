@@ -149,8 +149,11 @@
             particleCount: GAME_CONFIG.animation.particleCount + 4,
           });
         },
-        onCombo: ({ comboChain, bonus }) => {
-          ui.showCombo(comboChain, bonus, GAME_CONFIG.animation.comboDisplayMs);
+        onCombo: ({ comboChain, bonus, isFever }) => {
+          ui.showCombo(comboChain, bonus, GAME_CONFIG.animation.comboDisplayMs, { isFever });
+        },
+        onLuckyMatch: ({ a, b, bonus }) => {
+          renderer.spawnFloatingText(a, b, `🐟 巴沙鱼暴击 +${bonus}`);
         },
         onToast: (msg) => {
           ui.showToast(msg, GAME_CONFIG.animation.toastDurationMs);

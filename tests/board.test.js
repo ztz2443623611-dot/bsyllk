@@ -168,12 +168,17 @@ test('炸弹道具可随机找到一对相同图案', () => {
   assert.notDeepEqual(pair.a, pair.b);
 });
 
-test('10 套异形镂空关卡模板全量校验：尺寸正确、有效格数为偶数、随难度递增、必有解且重排不破坏镂空', () => {
+test('15 套异形镂空关卡模板全量校验：尺寸正确、有效格数为偶数、区间合规、随难度递增、必有解且重排不破坏镂空', () => {
   const shapes = GAME_CONFIG.boardShapes;
-  assert.ok(shapes.length >= 10, `应至少内置 10 套异形模板，当前仅 ${shapes.length} 套`);
+  assert.equal(shapes.length, 15, `应内置 15 套异形模板，当前为 ${shapes.length} 套`);
 
   const iconIds = Array.from({ length: 30 }, (_, i) => i + 1);
   const diffOrder = ['easy', 'normal', 'hard'];
+  const countRanges = {
+    easy: [48, 52],
+    normal: [58, 62],
+    hard: [66, 72],
+  };
 
   shapes.forEach((shape, sIdx) => {
     const countsByDiff = {};
@@ -186,6 +191,11 @@ test('10 套异形镂空关卡模板全量校验：尺寸正确、有效格数�
       assert.equal(parsed.cols, 10);
       assert.equal(parsed.tileCount % 2, 0, `${shape.name}(${diffId}) 有效格数必须为偶数`);
       assert.ok(parsed.tileCount < 80, `${shape.name}(${diffId}) 必须包含镂空位`);
+      const [minC, maxC] = countRanges[diffId];
+      assert.ok(
+        parsed.tileCount >= minC && parsed.tileCount <= maxC,
+        `${shape.name}(${diffId}) 有效格数 ${parsed.tileCount} 应在 ${minC}~${maxC} 之间`
+      );
 
       const diffCfg = GAME_CONFIG.difficulties[diffId];
       assert.ok(

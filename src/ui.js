@@ -81,6 +81,7 @@
         timerText: document.getElementById('timer-text'),
 
         comboBanner: document.getElementById('combo-banner'),
+        boardFrame: document.querySelector('.board-frame'),
         toast: document.getElementById('toast'),
 
         modalBackdrop: document.getElementById('modal-backdrop'),
@@ -461,14 +462,24 @@
           snapshot.state === 'playing' && snapshot.isLowTime
         );
       }
+      if (this.els.boardFrame) {
+        this.els.boardFrame.classList.toggle(
+          'board-frame--fever',
+          snapshot.state === 'playing' && Boolean(snapshot.isFever)
+        );
+      }
     }
 
-    showCombo(comboChain, bonus, durationMs = 1100) {
+    showCombo(comboChain, bonus, durationMs = 1100, { isFever = false } = {}) {
       const el = this.els.comboBanner;
       if (!el) return;
+      const bonusHtml = bonus > 0 ? `<span class="combo-banner__bonus">+${bonus}</span>` : '';
+      const feverHtml = isFever ? `<span class="combo-banner__fever">🔥 狂热 ×1.5</span>` : '';
       el.innerHTML =
         `<span class="combo-banner__title">Combo ×${comboChain}</span>` +
-        `<span class="combo-banner__bonus">+${bonus}</span>`;
+        bonusHtml +
+        feverHtml;
+      el.classList.toggle('combo-banner--fever', Boolean(isFever));
       el.classList.remove('is-active');
       void el.offsetWidth;
       el.classList.add('is-active');
@@ -478,7 +489,7 @@
       }, durationMs);
     }
 
-    showToast(message, durationMs = 2400) {
+    showToast(message, durationMs = 2500) {
       if (!this.els.toast) return;
       this.els.toast.textContent = message;
       this.els.toast.classList.add('is-visible');
@@ -488,8 +499,33 @@
       }, durationMs);
     }
 
+    _buildBashayuCommentary(info) {
+      const remainSec = typeof info.remainingSeconds === 'number' ? info.remainingSeconds : 0;
+      const remainRatio = typeof info.remainingRatio === 'number' ? info.remainingRatio : 0;
+      const maxCombo = typeof info.maxComboChain === 'number' ? info.maxComboChain : 0;
+      const luckyHits = typeof info.luckyHits === 'number' ? info.luckyHits : 0;
+      const feverCount = typeof info.feverCount === 'number' ? info.feverCount : 0;
+
+      if (remainSec < 15) {
+        return '惊险压哨过关！巴沙鱼心跳都快蹦出水面啦 🐟💨';
+      }
+      if (maxCombo >= 8) {
+        return `最高 ${maxCombo} 连击！巴沙鱼为你疯狂打 Call 🔥`;
+      }
+      if (remainRatio > 0.5) {
+        return '半场速通！这手速连巴沙鱼都游不过你 🐟⚡';
+      }
+      if (luckyHits >= 2) {
+        return `连中 ${luckyHits} 次巴沙鱼暴击，今日欧皇非你莫属 ✨`;
+      }
+      if (feverCount >= 1) {
+        return '狂热连击稳稳拿下，巴沙鱼直呼内行 😎';
+      }
+      return '稳扎稳打完美清空，巴沙鱼送你一朵小红花 🌸';
+    }
+
     /**
-     * 过关弹窗：展示星级、得分/用时/时间奖励，以及「下一关：N 种图案 / M 秒」预览。
+     * 过关弹窗：展示星级、得分/用时/时间奖励、巴沙鱼趣味评语，以及「下一关：N 种图案 / M 秒」预览。
      */
     showLevelClearModal(info, { onNextLevel, onReplayLevel }) {
       const stars = info.remainingSeconds >= 90 ? 3 : info.remainingSeconds >= 40 ? 2 : 1;
@@ -506,19 +542,22 @@
       if (nextP) {
         const shapeNote = nextP.shapeName ? `${nextP.shapeName} · ` : '';
         const shiftNote = nextP.autoShift && info.level < 10 ? ' · 自动开启方块平移' : '';
-        nextPreviewText = `下一关：${shapeNote}${nextP.iconKinds} 种图案 / ${nextP.timeSeconds} 秒${shiftNote}`;
+        const recoveryNote = nextP.isRecovery ? ' · 巴沙鱼回血局' : '';
+        nextPreviewText = `下一关：${shapeNote}${nextP.iconKinds} 种图案 / ${nextP.timeSeconds} 秒${shiftNote}${recoveryNote}`;
       }
+
+      const commentary = this._buildBashayuCommentary(info);
 
       this._showModal({
         visualHtml: starsHtml,
         title: `第 ${info.level} 关 过关啦`,
-        subtitle: `${info.difficultyLabel}难度 · 手速与眼力都很出色`,
+        subtitle: `${info.difficultyLabel}难度 · ${commentary}`,
         nextPreviewText,
         stats: [
           { label: '当前总分', value: `${info.score}` },
           { label: '本关用时', value: `${info.elapsedSeconds} 秒` },
           { label: '剩余时间奖励', value: `+${info.timeBonus}` },
-          { label: '历史最高', value: `${info.highScore}` },
+          { label: `${info.difficultyLabel}最高`, value: `${info.highScore}` },
         ],
         primaryText: '下一关',
         onPrimary: onNextLevel,

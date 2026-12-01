@@ -3,7 +3,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { GameController } = require('../src/game.js');
-const { GAME_CONFIG, getLevelParams } = require('../src/config.js');
+const {
+  GAME_CONFIG,
+  getLevelParams,
+  getDifficultyItems,
+  getHighScoreStorageKey,
+} = require('../src/config.js');
 const Board = require('../src/board.js');
 
 const ALL_ICONS = JSON.parse(
@@ -56,11 +61,14 @@ for (const [idx, diffId] of ['easy', 'normal', 'hard'].entries()) {
       assert.equal(Board.countRemaining(controller.grid), expected.tileCount);
       assert.ok(expected.tileCount % 2 === 0 && expected.tileCount < 80);
 
-      // 第 1 关顺带验证提示、取消选中、重排与炸弹道具
+      // 第 1 关顺带验证分难度道具配额、提示、取消选中、重排与炸弹道具
       if (lv === 1) {
+        const expectedItems = getDifficultyItems(diffId, GAME_CONFIG);
+        assert.deepEqual(controller.items, expectedItems);
+
         const hint = controller.useHint();
         assert.ok(hint);
-        assert.equal(controller.items.hint, 2);
+        assert.equal(controller.items.hint, expectedItems.hint - 1);
 
         const sel = await controller.handleTileClick(hint.a);
         assert.equal(sel.status, 'selected');
@@ -68,11 +76,11 @@ for (const [idx, diffId] of ['easy', 'normal', 'hard'].entries()) {
         assert.equal(desel.status, 'deselected');
 
         assert.equal(controller.useShuffle(), true);
-        assert.equal(controller.items.shuffle, 2);
+        assert.equal(controller.items.shuffle, expectedItems.shuffle - 1);
 
         const bombRes = await controller.useBomb();
         assert.equal(bombRes.status, 'matched');
-        assert.equal(controller.items.bomb, 1);
+        assert.equal(controller.items.bomb, expectedItems.bomb - 1);
       }
 
       // 完整消除本关所有方块
@@ -105,7 +113,10 @@ for (const [idx, diffId] of ['easy', 'normal', 'hard'].entries()) {
 
     assert.equal(clears.length, 3);
     assert.ok(combos.length > 10);
-    assert.equal(Number(storage.getItem(GAME_CONFIG.storage.highScoreKey)), controller.highScore);
+    assert.equal(
+      Number(storage.getItem(getHighScoreStorageKey(diffId, GAME_CONFIG))),
+      controller.highScore
+    );
     controller.destroy();
   });
 }
@@ -167,8 +178,9 @@ test('超时失败、暂停不扣时、重新开始本关与切换难度重置�
 
   const pair = Board.findHint(controller.grid);
   await controller.handleTileClick(pair.a);
-  await controller.handleTileClick(pair.b);
-  assert.equal(controller.score, 10);
+  const firstMatch = await controller.handleTileClick(pair.b);
+  assert.equal(controller.score, firstMatch.scoreInfo.total);
+  assert.ok(controller.score === 10 || controller.score === 40);
 
   controller.togglePause();
   const pausedLeft = controller.timeLeft;
@@ -199,22 +211,30 @@ test('超时失败、暂停不扣时、重新开始本关与切换难度重置�
   controller.destroy();
 });
 
-test('10 套异形关卡连续通关验证：每关形状不同、无死局卡死且全部顺利清空', async () => {
+test('15 套异形关卡连续通关验证（含第 15 关巴沙鱼侧影回血局与第 16 关循环）：无死局卡死且全部顺利清空', async () => {
   let fakeNow = 20000;
+  const toasts = [];
   const controller = new GameController({
     config: GAME_CONFIG,
     storage: makeMemoryStorage(),
     nowFn: () => fakeNow,
     rng: makeRng(202612),
+    callbacks: {
+      onToast: (msg) => toasts.push(msg),
+    },
   });
 
   controller.setIconLibrary(ALL_ICONS, { difficultyId: 'normal' });
   const visitedShapes = new Set();
 
-  for (let lv = 1; lv <= 10; lv++) {
+  for (let lv = 1; lv <= 15; lv++) {
     const snap = controller.getSnapshot();
     visitedShapes.add(snap.shapeId);
     assert.ok(snap.shapeName, `第 ${lv} 关应有形状名称`);
+    if (lv === 15) {
+      assert.equal(snap.shapeId, 'bashayu');
+      assert.equal(snap.isRecoveryLevel, true);
+    }
 
     let steps = 0;
     while (controller.state === 'playing' && steps < 200) {
@@ -228,11 +248,92 @@ test('10 套异形关卡连续通关验证：每关形状不同、无死局卡�
     assert.equal(controller.state, 'cleared', `第 ${lv} 关(${snap.shapeName}) 应顺利清空`);
     assert.equal(Board.countRemaining(controller.grid), 0);
 
-    if (lv < 10) {
-      controller.nextLevel();
+    controller.nextLevel();
+  }
+
+  assert.equal(visitedShapes.size, 15, '前 15 关应覆盖全部 15 套不同异形模板');
+  assert.equal(controller.getSnapshot().shapeId, 'heart', '第 16 关应回到第 1 套爱心形循环');
+  assert.ok(toasts.some((m) => m.includes('第 15 关') && m.includes('巴沙鱼侧影')));
+  controller.destroy();
+});
+
+test('狂热连击（5连击触发/延长时间封顶10s/1.5倍得分/+1s加时）、巴沙鱼幸运图案暴击与分难度独立最高分', async () => {
+  let fakeNow = 50000;
+  const storage = makeMemoryStorage();
+  const luckyEvents = [];
+  const controller = new GameController({
+    config: GAME_CONFIG,
+    storage,
+    nowFn: () => fakeNow,
+    rng: makeRng(424242),
+    callbacks: {
+      onLuckyMatch: (ev) => luckyEvents.push(ev),
+    },
+  });
+
+  controller.setIconLibrary(ALL_ICONS, { difficultyId: 'hard' });
+  assert.deepEqual(controller.items, { hint: 2, shuffle: 2, bomb: 2 });
+  assert.ok(controller.luckyIconId !== null);
+
+  // 先扣掉 20 秒，便于验证狂热加时（+3s）
+  controller.tick(20);
+  assert.equal(controller.timeLeft, 130);
+
+  // 连续在 2200ms 窗口内消除 5 对，触发狂热模式
+  for (let i = 1; i <= 5; i++) {
+    const pair = Board.findHint(controller.grid);
+    assert.ok(pair);
+    fakeNow += 500;
+    await controller.handleTileClick(pair.a);
+    const res = await controller.handleTileClick(pair.b);
+    if (i < 5) {
+      assert.equal(res.isFever, false);
+    } else {
+      assert.equal(res.isFever, true);
+      assert.equal(res.scoreInfo.feverJustTriggered, true);
+      assert.equal(controller.feverTimeLeft, 8);
+      // 困难第 5 连击：base=15, comboCount=4 -> bonus=32 -> raw=47 -> floor(47*1.5)=70 (+30 if lucky)
+      const expectedBase = Math.floor((15 + 32) * 1.5);
+      assert.equal(res.scoreInfo.total, expectedBase + (res.isLucky ? 30 : 0));
     }
   }
 
-  assert.equal(visitedShapes.size, 10, '前 10 关应覆盖全部 10 套不同异形模板');
+  // 狂热期间再连消 3 对，验证延长 +1s 且封顶 10s
+  for (let i = 0; i < 3; i++) {
+    const pair = Board.findHint(controller.grid);
+    assert.ok(pair);
+    fakeNow += 400;
+    await controller.handleTileClick(pair.a);
+    await controller.handleTileClick(pair.b);
+  }
+  assert.equal(controller.feverTimeLeft, 10);
+
+  // 狂热倒计时结束后自动退出
+  controller.tick(10.5);
+  assert.equal(controller.feverTimeLeft, 0);
+  assert.equal(controller.getSnapshot().isFever, false);
+
+  // 验证分难度独立保存最高分
+  const hardBest = controller.highScore;
+  assert.ok(hardBest > 0);
+  assert.equal(Number(storage.getItem('bestScore_hard')), hardBest);
+  assert.equal(storage.getItem('bestScore_easy'), null);
+
+  controller.setDifficulty('easy');
+  assert.equal(controller.highScore, 0);
+  assert.deepEqual(controller.items, { hint: 4, shuffle: 4, bomb: 3 });
+
+  controller.setDifficulty('hard');
+  assert.equal(controller.highScore, hardBest);
+
+  // 验证巴沙鱼回血局（第 15 关）每消一对多 +1s（总计 +3s）
+  controller.startLevel(15);
+  controller.tick(10);
+  const beforeRec = controller.timeLeft;
+  const recPair = Board.findHint(controller.grid);
+  await controller.handleTileClick(recPair.a);
+  await controller.handleTileClick(recPair.b);
+  assert.equal(controller.timeLeft, beforeRec + 3);
+
   controller.destroy();
 });

@@ -21,6 +21,10 @@
   const {
     GAME_CONFIG,
     getDifficultyConfig,
+    getDifficultyItems,
+    getDifficultyScoring,
+    getHighScoreStorageKey,
+    isRecoveryLevel,
     getLevelBoardShape,
     getLevelParams,
     getLevelShiftDirection,
@@ -59,7 +63,7 @@
       this.currentShape = null;
       this.score = 0;
       this.levelStartScore = 0;
-      this.highScore = this._loadNumber(config.storage.highScoreKey, 0);
+      this.highScore = this._loadHighScoreForDifficulty(this.difficultyId);
 
       this.shiftModeEnabled = this._loadBool(
         config.storage.shiftKey,
@@ -82,12 +86,18 @@
 
       this.comboCount = 0;
       this.lastMatchTime = 0;
+      this.maxComboChainThisLevel = 0;
 
-      this.items = {
-        hint: config.items.hintPerLevel,
-        shuffle: config.items.shufflePerLevel,
-        bomb: config.items.bombPerLevel,
-      };
+      // 狂热连击（Fever）状态
+      this.feverTimeLeft = 0;
+      this.feverTriggersThisLevel = 0;
+
+      // 巴沙鱼专属：本关幸运图案 & 回血局状态
+      this.luckyIconId = null;
+      this.luckyHitsThisLevel = 0;
+      this.isRecoveryLevel = false;
+
+      this.items = getDifficultyItems(this.difficultyId, config);
     }
 
     _resolveStorage() {
@@ -160,6 +170,59 @@
       this._emitState();
     }
 
+    _loadHighScoreForDifficulty(difficultyId) {
+      const key = getHighScoreStorageKey(difficultyId, this.config);
+      return this._loadNumber(key, 0);
+    }
+
+    _pickLuckyIconId() {
+      const counts = Board.countByIcon(this.grid);
+      const ids = Array.from(counts.keys());
+      if (ids.length === 0) return null;
+      const idx = Math.min(ids.length - 1, Math.floor(this.rng() * ids.length));
+      return ids[idx];
+    }
+
+    _getMilestoneToast(params) {
+      const lv = params.level;
+      const shapeName = params.shapeName || '';
+      const autoStart = this.config.levels.autoShiftStartLevel || 10;
+
+      if (lv === 1) {
+        return '🐟 巴沙鱼开局祝福：连连看大冒险启动，5 连击可触发狂热！';
+      }
+      if (lv === 5) {
+        return `🐟 第 5 关 · ${shapeName}：进阶鱼群认证，手感正火热！`;
+      }
+      if (lv === autoStart) {
+        if (!this.autoShiftNotified) {
+          this.autoShiftNotified = true;
+          return `🐟 第 ${lv} 关 · ${shapeName}：自动开启方块平移模式，巴沙鱼大师试炼！`;
+        }
+        return null;
+      }
+      if (lv > autoStart && !this.autoShiftNotified) {
+        this.autoShiftNotified = true;
+        if (lv === 15) {
+          return `🐟 第 15 关 · ${shapeName}：本尊驾到！自动开启方块平移，且回血局消一对多加 1 秒！`;
+        }
+        if (params.isRecovery) {
+          return `🐟 第 ${lv} 关 · ${shapeName}：自动开启方块平移，巴沙鱼回血局消一对多加 1 秒！`;
+        }
+        return `已进入第 ${lv} 关，自动开启方块平移模式`;
+      }
+      if (lv === 15) {
+        return `🐟 第 15 关 · ${shapeName}：本尊驾到，消一对多加 1 秒！`;
+      }
+      if (lv >= 20 && lv % 10 === 0) {
+        return `🐟 第 ${lv} 关 · ${shapeName}：巴沙鱼殿堂级玩家，回血局消一对多加 1 秒！`;
+      }
+      if (params.isRecovery) {
+        return `🐟 第 ${lv} 关 · ${shapeName}：巴沙鱼回血局激活，消一对额外 +1 秒！`;
+      }
+      return null;
+    }
+
     /**
      * 注入统一图案库并启动第 1 关。
      */
@@ -171,6 +234,7 @@
         this.difficultyId = getDifficultyConfig(difficultyId, this.config).id;
         this._saveStorage(this.config.storage.difficultyKey, this.difficultyId);
       }
+      this.highScore = this._loadHighScoreForDifficulty(this.difficultyId);
       this.score = 0;
       this.levelStartScore = 0;
       this.autoShiftNotified = false;
@@ -178,12 +242,13 @@
     }
 
     /**
-     * 切换难度（保存偏好并从第 1 关重新开始）。
+     * 切换难度（保存偏好、加载对应难度最高分并从第 1 关重新开始）。
      */
     setDifficulty(difficultyId) {
       const diff = getDifficultyConfig(difficultyId, this.config);
       this.difficultyId = diff.id;
       this._saveStorage(this.config.storage.difficultyKey, this.difficultyId);
+      this.highScore = this._loadHighScoreForDifficulty(this.difficultyId);
       this.score = 0;
       this.levelStartScore = 0;
       this.autoShiftNotified = false;
@@ -191,7 +256,7 @@
     }
 
     /**
-     * 启动指定关卡（按当前难度曲线计算图案种类与时间，第 10 关起自动开启平移模式）。
+     * 启动指定关卡（按当前难度曲线计算图案种类、道具配额与时间，第 10 关起自动开启平移模式）。
      */
     startLevel(levelNumber) {
       this._stopTimer();
@@ -217,6 +282,7 @@
       this.currentShape = useMask ? shape : null;
       this.currentIconKinds = params.iconKinds;
       this.levelInitialTime = params.timeSeconds;
+      this.isRecoveryLevel = Boolean(params.isRecovery);
 
       this.grid = Board.generateBoard({
         rows: this.rows,
@@ -228,6 +294,10 @@
         rng: this.rng,
       });
 
+      // 每关开局从当前棋盘实际抽中的图案里随机选 1 种作为巴沙鱼幸运图案
+      this.luckyIconId = this._pickLuckyIconId();
+      this.luckyHitsThisLevel = 0;
+
       this.timeLeft = this.levelInitialTime;
       this.elapsedSeconds = 0;
       this.lastWarningSec = -1;
@@ -236,12 +306,12 @@
       this.isAnimating = false;
       this.comboCount = 0;
       this.lastMatchTime = 0;
+      this.maxComboChainThisLevel = 0;
 
-      this.items = {
-        hint: this.config.items.hintPerLevel,
-        shuffle: this.config.items.shufflePerLevel,
-        bomb: this.config.items.bombPerLevel,
-      };
+      this.feverTimeLeft = 0;
+      this.feverTriggersThisLevel = 0;
+
+      this.items = getDifficultyItems(this.difficultyId, this.config);
 
       this.shiftDirection = getLevelShiftDirection(
         this.level,
@@ -257,13 +327,10 @@
       });
       this._emitState();
 
-      // 从第 10 关起自动开启平移模式，并在界面提示一次
-      if (params.autoShift && !this.autoShiftNotified) {
-        this.autoShiftNotified = true;
-        this._emit(
-          'onToast',
-          `已进入第 ${this.level} 关，自动开启方块平移模式`
-        );
+      // 里程碑 / 自动平移 / 巴沙鱼回血局非阻塞轻提示（2.5 秒自动消失）
+      const milestoneMsg = this._getMilestoneToast(params);
+      if (milestoneMsg) {
+        this._emit('onToast', milestoneMsg);
       }
 
       this._startTimer();
@@ -352,34 +419,103 @@
       this._clearHint();
       this._emit('onSelectionChange', null);
 
+      const matchedIconId = this.grid[first.r] ? this.grid[first.r][first.c] : null;
+      const diffScoring = getDifficultyScoring(this.difficultyId, this.config);
+      const feverCfg = this.config.fever || GAME_CONFIG.fever;
+      const bashayuCfg = this.config.bashayu || GAME_CONFIG.bashayu;
+
       const now = this.nowFn();
-      if (!isBomb && this.lastMatchTime > 0 && now - this.lastMatchTime <= this.config.scoring.comboWindowMs) {
+      if (!isBomb && this.lastMatchTime > 0 && now - this.lastMatchTime <= diffScoring.comboWindowMs) {
         this.comboCount += 1;
       } else {
         this.comboCount = 0;
       }
       if (!isBomb) {
         this.lastMatchTime = now;
+        const chain = this.comboCount + 1;
+        if (chain > this.maxComboChainThisLevel) {
+          this.maxComboChainThisLevel = chain;
+        }
       }
 
-      const scoreInfo = isBomb
-        ? { base: this.config.scoring.baseMatchPoints, bonus: 0, total: this.config.scoring.baseMatchPoints }
-        : calculateMatchScore(this.comboCount, this.config);
+      // 狂热连击（Fever）：连击窗口内达成 5 连击触发（持续 8s），期间每次继续消除延长 1s（封顶 10s）
+      let feverJustTriggered = false;
+      const wasInFever = this.feverTimeLeft > 0;
+      if (!isBomb) {
+        const comboChain = this.comboCount + 1;
+        if (wasInFever) {
+          this.feverTimeLeft = Math.min(
+            feverCfg.maxDurationSec,
+            this.feverTimeLeft + feverCfg.extendSec
+          );
+        } else if (comboChain >= feverCfg.triggerComboChain) {
+          this.feverTimeLeft = feverCfg.durationSec;
+          this.feverTriggersThisLevel += 1;
+          feverJustTriggered = true;
+        }
+      }
+      const isFeverActive = this.feverTimeLeft > 0;
+
+      const baseScoreInfo = isBomb
+        ? {
+            base: diffScoring.baseMatchPoints,
+            bonus: 0,
+            rawTotal: diffScoring.baseMatchPoints,
+            feverMultiplier: isFeverActive ? feverCfg.scoreMultiplier : 1,
+            total: isFeverActive
+              ? Math.floor(diffScoring.baseMatchPoints * feverCfg.scoreMultiplier)
+              : diffScoring.baseMatchPoints,
+          }
+        : calculateMatchScore(this.comboCount, this.config, this.difficultyId, {
+            isFever: isFeverActive,
+          });
+
+      // 巴沙鱼幸运图案暴击（+30 分）
+      const isLuckyMatch = this.luckyIconId !== null && matchedIconId === this.luckyIconId;
+      const luckyBonus = isLuckyMatch ? bashayuCfg.luckyBonusPoints : 0;
+      if (isLuckyMatch) {
+        this.luckyHitsThisLevel += 1;
+      }
+
+      const scoreInfo = {
+        ...baseScoreInfo,
+        isFever: isFeverActive,
+        feverJustTriggered,
+        isLucky: isLuckyMatch,
+        luckyBonus,
+        total: baseScoreInfo.total + luckyBonus,
+      };
 
       this.score += scoreInfo.total;
       this._updateHighScore();
 
-      this.timeLeft = Math.min(
-        this.levelInitialTime,
-        this.timeLeft + this.config.timing.matchBonusSeconds
-      );
+      // 时间回复：基础 +2s + 狂热额外 +1s + 巴沙鱼回血局额外 +1s（封顶不超本关初始时间）
+      let timeBonusSec = this.config.timing.matchBonusSeconds;
+      if (isFeverActive) {
+        timeBonusSec += feverCfg.extraTimeBonusSec;
+      }
+      if (this.isRecoveryLevel) {
+        timeBonusSec += bashayuCfg.recoveryExtraTimeSec;
+      }
+      this.timeLeft = Math.min(this.levelInitialTime, this.timeLeft + timeBonusSec);
 
       this._emit('onSound', isBomb ? 'bomb' : { type: 'match', combo: this.comboCount });
-      if (!isBomb && this.comboCount >= 1) {
+      if (!isBomb && (this.comboCount >= 1 || isFeverActive)) {
         this._emit('onCombo', {
           comboChain: this.comboCount + 1,
           bonus: scoreInfo.bonus,
           total: scoreInfo.total,
+          isFever: isFeverActive,
+          feverJustTriggered,
+          feverTimeLeft: this.feverTimeLeft,
+        });
+      }
+      if (isLuckyMatch) {
+        this._emit('onLuckyMatch', {
+          a: first,
+          b: second,
+          iconId: matchedIconId,
+          bonus: luckyBonus,
         });
       }
       this._emitState();
@@ -425,6 +561,8 @@
         status: 'matched',
         scoreInfo,
         comboCount: this.comboCount,
+        isFever: isFeverActive,
+        isLucky: isLuckyMatch,
         shifted,
         autoShuffled,
         remaining,
@@ -433,9 +571,11 @@
 
     _handleLevelClear() {
       this._stopTimer();
+      this.feverTimeLeft = 0;
       this.state = 'cleared';
+      const diffScoring = getDifficultyScoring(this.difficultyId, this.config);
       const remainSec = Math.max(0, Math.floor(this.timeLeft));
-      const timeBonus = remainSec * this.config.scoring.clearTimeBonusPerSec;
+      const timeBonus = remainSec * diffScoring.clearTimeBonusPerSec;
       this.score += timeBonus;
       this._updateHighScore();
 
@@ -446,16 +586,26 @@
         this.config
       );
 
+      const remainingRatio = this.levelInitialTime > 0
+        ? this.timeLeft / this.levelInitialTime
+        : 0;
+
       this._emit('onSound', 'clear');
       this._emitState();
       this._emit('onLevelClear', {
         level: this.level,
         difficultyId: this.difficultyId,
         difficultyLabel: getDifficultyConfig(this.difficultyId, this.config).label,
+        shapeName: this.currentShape ? this.currentShape.name : '',
         score: this.score,
         levelGained: this.score - this.levelStartScore,
         elapsedSeconds: Math.round(this.elapsedSeconds),
         remainingSeconds: remainSec,
+        initialSeconds: this.levelInitialTime,
+        remainingRatio,
+        maxComboChain: this.maxComboChainThisLevel,
+        feverCount: this.feverTriggersThisLevel,
+        luckyHits: this.luckyHitsThisLevel,
         timeBonus,
         highScore: this.highScore,
         nextLevelParams,
@@ -464,6 +614,7 @@
 
     _handleTimeOut() {
       this._stopTimer();
+      this.feverTimeLeft = 0;
       this.timeLeft = 0;
       this.state = 'failed';
       this.selected = null;
@@ -559,7 +710,8 @@
     _updateHighScore() {
       if (this.score > this.highScore) {
         this.highScore = this.score;
-        this._saveStorage(this.config.storage.highScoreKey, this.highScore);
+        const key = getHighScoreStorageKey(this.difficultyId, this.config);
+        this._saveStorage(key, this.highScore);
       }
     }
 
@@ -592,6 +744,15 @@
       this.elapsedSeconds += deltaSec;
       this.timeLeft = Math.max(0, this.timeLeft - deltaSec);
 
+      // 狂热连击倒计时同步衰减，结束后淡出特效
+      let feverJustEnded = false;
+      if (this.feverTimeLeft > 0) {
+        this.feverTimeLeft = Math.max(0, this.feverTimeLeft - deltaSec);
+        if (this.feverTimeLeft === 0) {
+          feverJustEnded = true;
+        }
+      }
+
       const ratio = this.levelInitialTime > 0 ? this.timeLeft / this.levelInitialTime : 0;
       const secInt = Math.ceil(this.timeLeft);
       if (ratio <= this.config.timing.warningThreshold && secInt <= 10 && secInt > 0 && secInt !== this.lastWarningSec) {
@@ -604,6 +765,9 @@
         return;
       }
 
+      if (feverJustEnded) {
+        this._emitState();
+      }
       this._emit('onTimerTick', this.getSnapshot());
     }
 
@@ -630,6 +794,10 @@
         shiftModeEnabled: this.shiftModeEnabled,
         shiftDirection: this.shiftDirection,
         isAutoShift: this.level >= this.config.levels.autoShiftStartLevel,
+        isFever: this.feverTimeLeft > 0,
+        feverTimeLeft: this.feverTimeLeft,
+        luckyIconId: this.luckyIconId,
+        isRecoveryLevel: this.isRecoveryLevel,
       };
     }
 

@@ -374,6 +374,34 @@
       });
     }
 
+    /**
+     * 在消除位置弹出轻量飘字（如巴沙鱼幸运图案暴击 +30），不阻断操作、不影响布局。
+     */
+    spawnFloatingText(a, b, text) {
+      if (!this.canvasEl || !this.canvasEl.parentElement) return;
+      const frameEl = this.canvasEl.parentElement;
+      const ptA = this.cellToCanvasPoint(a.r, a.c);
+      const ptB = this.cellToCanvasPoint(b.r, b.c);
+      const frameRect = frameEl.getBoundingClientRect();
+      const rawX = (ptA.x + ptB.x) / 2;
+      const rawY = Math.min(ptA.y, ptB.y) - 6;
+      const clampedX = Math.max(76, Math.min(Math.max(76, frameRect.width - 76), rawX));
+      const clampedY = Math.max(22, Math.min(Math.max(22, frameRect.height - 24), rawY));
+
+      const tip = document.createElement('div');
+      tip.className = 'lucky-crit-float';
+      tip.textContent = text;
+      tip.style.left = `${clampedX}px`;
+      tip.style.top = `${clampedY}px`;
+      frameEl.appendChild(tip);
+
+      setTimeout(() => {
+        if (tip.parentNode) {
+          tip.parentNode.removeChild(tip);
+        }
+      }, 1150);
+    }
+
     _spawnParticles(x, y, count) {
       // 日系手绘治愈风星星粒子爆散（暖金 + 珊瑚粉 + 奶油白 + 天蓝果冻）
       const total = Math.min(14, Math.max(9, Math.round(count * 0.95)));

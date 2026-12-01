@@ -416,6 +416,186 @@
           ],
         },
       },
+      {
+        id: 'starfish',
+        name: '海星五角',
+        masks: {
+          easy: [
+            '0000110000',
+            '0001111000',
+            '1111111111',
+            '0111111110',
+            '0011111100',
+            '0111001110',
+            '1110000111',
+            '1110000111',
+          ],
+          normal: [
+            '0001111000',
+            '0011111100',
+            '1111111111',
+            '1111111111',
+            '0111111110',
+            '0111111110',
+            '1111001111',
+            '1110000111',
+          ],
+          hard: [
+            '0011111100',
+            '0111111110',
+            '1111111111',
+            '1111111111',
+            '1111111111',
+            '0111111110',
+            '1111001111',
+            '1111001111',
+          ],
+        },
+      },
+      {
+        id: 'catpaw',
+        name: '猫爪肉垫',
+        masks: {
+          easy: [
+            '0110110110',
+            '0110110110',
+            '1100000011',
+            '1101111011',
+            '0011111100',
+            '0111111110',
+            '0111111110',
+            '0011001100',
+          ],
+          normal: [
+            '0110110110',
+            '1110110111',
+            '1100110011',
+            '1101111011',
+            '0111111110',
+            '1111111111',
+            '0111111110',
+            '0011111100',
+          ],
+          hard: [
+            '0110110110',
+            '1110110111',
+            '1111111111',
+            '1101111011',
+            '1111111111',
+            '1111111111',
+            '1111111111',
+            '0111001110',
+          ],
+        },
+      },
+      {
+        id: 'bowtie',
+        name: '领结双翼',
+        masks: {
+          easy: [
+            '1100000011',
+            '1111001111',
+            '1101111011',
+            '1001111001',
+            '1001111001',
+            '1101111011',
+            '1111001111',
+            '1100000011',
+          ],
+          normal: [
+            '1110000111',
+            '1111001111',
+            '1101111011',
+            '1101111011',
+            '1101111011',
+            '1101111011',
+            '1111001111',
+            '1110000111',
+          ],
+          hard: [
+            '1111001111',
+            '1111001111',
+            '1111111111',
+            '1101111011',
+            '1101111011',
+            '1111111111',
+            '1111001111',
+            '1111001111',
+          ],
+        },
+      },
+      {
+        id: 'crescent',
+        name: '弯月星轨',
+        masks: {
+          easy: [
+            '0011111100',
+            '0111111110',
+            '1111100000',
+            '1111000110',
+            '1111000110',
+            '1111100000',
+            '0111111110',
+            '0011111100',
+          ],
+          normal: [
+            '0111111110',
+            '1111111111',
+            '1111100010',
+            '1111000111',
+            '1111000111',
+            '1111100010',
+            '1111111111',
+            '0111111110',
+          ],
+          hard: [
+            '0111111110',
+            '1111111111',
+            '1111110011',
+            '1111100111',
+            '1111100111',
+            '1111110011',
+            '1111111111',
+            '0111111110',
+          ],
+        },
+      },
+      {
+        id: 'bashayu',
+        name: '巴沙鱼侧影',
+        masks: {
+          easy: [
+            '0001110001',
+            '0011111011',
+            '0101111110',
+            '1111111100',
+            '1111111100',
+            '0111111110',
+            '0011110011',
+            '0001000001',
+          ],
+          normal: [
+            '0001111001',
+            '0011111111',
+            '0101111111',
+            '1111111110',
+            '1111111110',
+            '0111111111',
+            '0011111011',
+            '0001110011',
+          ],
+          hard: [
+            '0011111011',
+            '0111111111',
+            '1101111111',
+            '1111111111',
+            '1111111111',
+            '1111111111',
+            '0111111111',
+            '0011110011',
+          ],
+        },
+      },
     ],
 
     // 三档难度曲线配置（所有数值均由此驱动，逻辑不写死）
@@ -430,6 +610,18 @@
         startTime: 240,             // 第 1 关初始时间（秒）
         minTime: 120,               // 最低时间下限（秒）
         timeStep: 10,               // 每过一关减少的时间（秒）
+        items: {
+          hint: 4,
+          shuffle: 4,
+          bomb: 3,
+        },
+        scoring: {
+          baseMatchPoints: 10,
+          comboWindowMs: 2500,
+          comboStepBonus: 5,
+          comboMaxBonus: 40,
+          clearTimeBonusPerSec: 2,
+        },
       },
       normal: {
         id: 'normal',
@@ -440,6 +632,18 @@
         startTime: 180,
         minTime: 90,
         timeStep: 10,
+        items: {
+          hint: 3,
+          shuffle: 3,
+          bomb: 2,
+        },
+        scoring: {
+          baseMatchPoints: 10,
+          comboWindowMs: 2000,
+          comboStepBonus: 5,
+          comboMaxBonus: 50,
+          clearTimeBonusPerSec: 2,
+        },
       },
       hard: {
         id: 'hard',
@@ -450,6 +654,18 @@
         startTime: 150,
         minTime: 60,
         timeStep: 10,
+        items: {
+          hint: 2,
+          shuffle: 2,
+          bomb: 2,
+        },
+        scoring: {
+          baseMatchPoints: 15,
+          comboWindowMs: 2200,
+          comboStepBonus: 8,
+          comboMaxBonus: 80,
+          clearTimeBonusPerSec: 3,
+        },
       },
     },
 
@@ -463,7 +679,7 @@
       tickIntervalMs: 100,          // 计时器刷新粒度（毫秒）
     },
 
-    // 得分与连击配置
+    // 默认得分与连击配置（各难度优先读取 difficulties[id].scoring）
     scoring: {
       baseMatchPoints: 10,          // 每消除一对基础得分
       comboWindowMs: 2000,          // 连击判定窗口（毫秒）
@@ -472,11 +688,29 @@
       clearTimeBonusPerSec: 2,      // 过关时每剩余 1 秒奖励分数
     },
 
-    // 道具配置
+    // 狂热连击（Fever Mode）配置
+    fever: {
+      triggerComboChain: 5,         // 达成 5 连击自动触发
+      durationSec: 8,               // 初始持续 8 秒
+      extendSec: 1,                 // 狂热期间每次继续消除延长 1 秒
+      maxDurationSec: 10,           // 剩余狂热时长封顶 10 秒
+      scoreMultiplier: 1.5,         // 狂热期间消除得分倍率（向下取整）
+      extraTimeBonusSec: 1,         // 狂热期间每消一对额外 +1 秒（总计 +3 秒）
+    },
+
+    // 巴沙鱼专属玩法配置（幸运图案暴击 + 后期回血局）
+    bashayu: {
+      luckyBonusPoints: 30,         // 消除本关幸运图案额外奖励分数
+      recoveryStartLevel: 15,       // 第 15 关起逢 5 倍数关激活巴沙鱼回血局
+      recoveryInterval: 5,
+      recoveryExtraTimeSec: 1,      // 回血局每消一对额外 +1 秒（可与狂热叠加）
+    },
+
+    // 道具配置（各难度配额优先读取 difficulties[id].items）
     items: {
-      hintPerLevel: 3,              // 每关「提示」次数
-      shufflePerLevel: 3,           // 每关「重排」次数
-      bombPerLevel: 2,              // 每关「炸弹」次数
+      hintPerLevel: 3,              // 默认「提示」次数
+      shufflePerLevel: 3,           // 默认「重排」次数
+      bombPerLevel: 2,              // 默认「炸弹」次数
       hintDurationMs: 2000,         // 提示高亮持续时间（毫秒）
     },
 
@@ -494,13 +728,14 @@
       vanishDurationMs: 260,
       shakeDurationMs: 280,
       particleCount: 12,
-      toastDurationMs: 2400,
+      toastDurationMs: 2500,
       comboDisplayMs: 1100,
     },
 
     // 本地持久化键名
     storage: {
       highScoreKey: 'llk_high_score_v1',
+      highScoreKeyPrefix: 'bestScore_', // 分难度最高分：bestScore_easy / bestScore_normal / bestScore_hard
       difficultyKey: 'llk_difficulty_v1',
       soundKey: 'llk_sound_enabled_v1',
       shiftKey: 'llk_shift_mode_v1',
@@ -550,7 +785,48 @@
   }
 
   /**
-   * 获取指定难度与关卡号对应的异形镂空模板（按关卡循环切换 10 套趣味图形）。
+   * 获取指定难度的道具初始配额。
+   */
+  function getDifficultyItems(difficultyId, config = GAME_CONFIG) {
+    const diff = getDifficultyConfig(difficultyId, config);
+    const itemsCfg = diff && diff.items ? diff.items : null;
+    return {
+      hint: itemsCfg && typeof itemsCfg.hint === 'number' ? itemsCfg.hint : config.items.hintPerLevel,
+      shuffle: itemsCfg && typeof itemsCfg.shuffle === 'number' ? itemsCfg.shuffle : config.items.shufflePerLevel,
+      bomb: itemsCfg && typeof itemsCfg.bomb === 'number' ? itemsCfg.bomb : config.items.bombPerLevel,
+    };
+  }
+
+  /**
+   * 获取指定难度的计分与连击曲线配置。
+   */
+  function getDifficultyScoring(difficultyId, config = GAME_CONFIG) {
+    const diff = getDifficultyConfig(difficultyId, config);
+    return Object.assign({}, config.scoring, diff && diff.scoring ? diff.scoring : null);
+  }
+
+  /**
+   * 获取指定难度对应的本地最高分存储键名（如 bestScore_easy / bestScore_normal / bestScore_hard）。
+   */
+  function getHighScoreStorageKey(difficultyId, config = GAME_CONFIG) {
+    const diff = getDifficultyConfig(difficultyId, config);
+    const prefix = (config.storage && config.storage.highScoreKeyPrefix) || 'bestScore_';
+    return `${prefix}${diff.id}`;
+  }
+
+  /**
+   * 判断当前关卡是否为「巴沙鱼回血局」（第 15 关起每逢 5 的倍数关：15、20、25...）。
+   */
+  function isRecoveryLevel(level, config = GAME_CONFIG) {
+    const lv = Math.max(1, Number(level) || 1);
+    const bCfg = config.bashayu || GAME_CONFIG.bashayu;
+    const start = bCfg.recoveryStartLevel || 15;
+    const step = bCfg.recoveryInterval || 5;
+    return lv >= start && lv % step === 0;
+  }
+
+  /**
+   * 获取指定难度与关卡号对应的异形镂空模板（按关卡循环切换 15 套趣味图形）。
    */
   function getLevelBoardShape(difficultyId, level, config = GAME_CONFIG) {
     const shapes = config.boardShapes || GAME_CONFIG.boardShapes || [];
@@ -576,7 +852,8 @@
    * - 图案种类 = min(startKinds + (level - 1) * kindsStep, maxKinds, availableIcons)
    * - 初始时间 = max(minTime, startTime - (level - 1) * timeStep)
    * - autoShift = level >= autoShiftStartLevel
-   * - 异形棋盘形状与有效格数随关卡和难度切换
+   * - isRecovery = 第 15 关起逢 5 倍数关（巴沙鱼回血局）
+   * - 异形棋盘形状与有效格数随关卡和难度切换（15 套循环）
    */
   function getLevelParams(difficultyId, level, availableIcons, config = GAME_CONFIG) {
     const lv = Math.max(1, Number(level) || 1);
@@ -591,6 +868,7 @@
     const iconKinds = Math.max(2, Math.min(rawKinds, maxAllowed));
     const timeSeconds = Math.max(diff.minTime, diff.startTime - (lv - 1) * diff.timeStep);
     const autoShift = lv >= config.levels.autoShiftStartLevel;
+    const recovery = isRecoveryLevel(lv, config);
 
     return {
       level: lv,
@@ -599,6 +877,7 @@
       iconKinds,
       timeSeconds,
       autoShift,
+      isRecovery: recovery,
       shapeId: shape ? shape.id : 'rect',
       shapeName: shape ? shape.name : '经典矩形',
       tileCount: shape ? shape.tileCount : config.board.defaultRows * config.board.defaultCols,
@@ -626,17 +905,25 @@
   }
 
   /**
-   * 计算一次消除的得分（含连击加成）。
+   * 计算一次消除的得分（按难度计分曲线 + 连击加成 + 可选狂热倍率）。
    */
-  function calculateMatchScore(comboCount, config = GAME_CONFIG) {
-    const { baseMatchPoints, comboStepBonus, comboMaxBonus } = config.scoring;
+  function calculateMatchScore(comboCount, config = GAME_CONFIG, difficultyId = null, { isFever = false } = {}) {
+    const scoring = difficultyId
+      ? getDifficultyScoring(difficultyId, config)
+      : config.scoring;
+    const { baseMatchPoints, comboStepBonus, comboMaxBonus } = scoring;
     const bonus = comboCount > 0
       ? Math.min(comboMaxBonus, comboStepBonus * comboCount)
       : 0;
+    const rawTotal = baseMatchPoints + bonus;
+    const feverMult = isFever ? ((config.fever && config.fever.scoreMultiplier) || 1.5) : 1;
+    const total = isFever ? Math.floor(rawTotal * feverMult) : rawTotal;
     return {
       base: baseMatchPoints,
       bonus,
-      total: baseMatchPoints + bonus,
+      rawTotal,
+      feverMultiplier: feverMult,
+      total,
     };
   }
 
@@ -644,6 +931,10 @@
     GAME_CONFIG,
     getDifficultyConfig,
     getDifficultyList,
+    getDifficultyItems,
+    getDifficultyScoring,
+    getHighScoreStorageKey,
+    isRecoveryLevel,
     parseBoardMask,
     getLevelBoardShape,
     getLevelParams,

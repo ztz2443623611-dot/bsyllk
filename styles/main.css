@@ -752,6 +752,40 @@ body::after {
   justify-content: center;
 }
 
+/* 狂热连击（Fever）外框柔和金色呼吸微光（纯叠加特效，零布局位移、自动淡入淡出） */
+.board-frame::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: calc(var(--radius-xl) + 4px);
+  border: 3px solid rgba(255, 206, 86, 0.92);
+  box-shadow:
+    0 0 18px rgba(255, 206, 86, 0.62),
+    inset 0 0 16px rgba(255, 224, 130, 0.36);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 6;
+  transition: opacity 320ms ease;
+}
+
+.board-frame--fever::after {
+  opacity: 1;
+  animation: feverBoardBreathe 1100ms ease-in-out infinite alternate;
+}
+
+@keyframes feverBoardBreathe {
+  0% {
+    box-shadow:
+      0 0 14px rgba(255, 206, 86, 0.45),
+      inset 0 0 10px rgba(255, 224, 130, 0.22);
+  }
+  100% {
+    box-shadow:
+      0 0 28px rgba(255, 186, 56, 0.85),
+      inset 0 0 22px rgba(255, 232, 148, 0.48);
+  }
+}
+
 .board-grid {
   --cols: 10;
   --rows: 8;
@@ -1004,6 +1038,73 @@ body::after {
 
 .combo-banner.is-active {
   animation: comboFloatUp 1050ms var(--ease-snappy) forwards;
+}
+
+.combo-banner--fever {
+  background: linear-gradient(180deg, #fff1a6 0%, #ffc846 62%, #f79d38 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.9),
+    0 3px 0 #d9822b,
+    0 5.5px 0 var(--ink-brown),
+    0 0 20px rgba(255, 198, 72, 0.72);
+}
+
+.combo-banner__fever {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, #ff7b61 0%, #e6493d 100%);
+  border: 1.8px solid var(--ink-brown);
+  color: #fffdf7;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.45);
+}
+
+/* 巴沙鱼幸运图案消除飘字（轻量非阻塞） */
+.lucky-crit-float {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 14;
+  pointer-events: none;
+  white-space: nowrap;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, #fff9db 0%, #ffd86b 100%);
+  border: 2px solid var(--ink-brown);
+  color: var(--ink-brown);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 800;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.88),
+    0 2.5px 0 #d99b38,
+    0 4px 0 var(--ink-brown),
+    0 6px 12px rgba(92, 58, 33, 0.22);
+  animation: luckyCritRise 1100ms var(--ease-snappy) forwards;
+}
+
+@keyframes luckyCritRise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -18%) scale(0.76);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -65%) scale(1.08);
+  }
+  72% {
+    opacity: 1;
+    transform: translate(-50%, -115%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -165%) scale(0.94);
+  }
 }
 
 @keyframes comboFloatUp {
