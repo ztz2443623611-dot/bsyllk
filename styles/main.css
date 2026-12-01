@@ -159,7 +159,7 @@ body::after {
 
 @media (max-width: 1023px), (orientation: portrait) {
   body::before {
-    background-image: url('../bgmobile.png?v=mobile_v2');
+    background-image: url('../bgmobile.png?v=mobile_v3');
     background-position: center center;
   }
 
@@ -1797,7 +1797,7 @@ body::after {
   }
 }
 
-/* ---- 手机竖屏与窄屏（<= 1023px 或竖屏）：紧凑双层手游顶栏 + 棋盘居中放大 + 底部抬高避开 Netlify 角标 ---- */
+/* ---- 手机竖屏与窄屏（<= 1023px 或竖屏）：右上专属名牌 + 中上主招牌/状态胶囊 + 下方放大难度与三圆标 + 棋盘下调至中间空白 + 底部避开 Netlify 角标 ---- */
 @media (max-width: 1023px), (orientation: portrait) {
   html,
   body {
@@ -1806,38 +1806,39 @@ body::after {
 
   .app {
     width: 100%;
-    padding: max(6px, env(safe-area-inset-top)) 8px calc(58px + env(safe-area-inset-bottom)) 8px;
-    gap: 4px;
+    padding: max(8px, env(safe-area-inset-top)) 10px calc(58px + env(safe-area-inset-bottom)) 10px;
+    gap: 2px;
     justify-content: space-between;
   }
 
   .top-bar {
     width: 100%;
     max-width: 560px;
-    grid-template-columns: minmax(0, auto) minmax(0, 1fr);
-    grid-template-rows: auto auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
     align-items: center;
-    gap: 4px 6px;
+    justify-items: center;
+    gap: 2px;
     padding: 0;
   }
 
-  /* 上层行左：紧凑奶油名牌（高度 38px~40px，字号 13px，单行不换行） */
+  /* 第 1 行右上角：「巴沙鱼特定版」专属名牌移至右上角并放大 ~18%，避开左上窗户小猫与顶部安全区 */
   .top-bar__brand {
-    grid-column: 1 / 2;
+    grid-column: 1 / -1;
     grid-row: 1;
-    justify-self: start;
-    height: 40px;
-    gap: 6px;
-    padding: 3px 10px 3px 4px;
+    justify-self: end;
+    height: 46px;
+    gap: 7px;
+    padding: 4px 13px 4px 5px;
     border-radius: var(--radius-pill);
-    border: 2px solid var(--ink-brown);
+    border: 2.2px solid var(--ink-brown);
     background: linear-gradient(180deg, #fffdf8 0%, #fff6e8 74%, #fcebd5 100%);
     box-shadow:
-      inset 0 2px 0 rgba(255, 255, 255, 0.92),
-      0 2px 0 var(--cream-lip),
-      0 3.5px 0 var(--ink-brown),
-      0 5px 10px var(--ink-shadow-soft);
-    --logo-stroke-width: 3px;
+      inset 0 2px 0 rgba(255, 255, 255, 0.94),
+      0 2.5px 0 var(--cream-lip),
+      0 4px 0 var(--ink-brown),
+      0 6px 12px var(--ink-shadow-soft);
+    --logo-stroke-width: 3.2px;
   }
 
   .top-bar__brand::before {
@@ -1845,12 +1846,12 @@ body::after {
   }
 
   .brand-photo {
-    width: 30px;
-    height: 30px;
-    border-width: 2px;
+    width: 36px;
+    height: 36px;
+    border-width: 2.2px;
     box-shadow:
-      0 0 0 1.8px var(--ink-brown),
-      0 2px 5px var(--ink-shadow-soft);
+      0 0 0 2px var(--ink-brown),
+      0 2.5px 6px var(--ink-shadow-soft);
     transform: none;
   }
 
@@ -1861,18 +1862,18 @@ body::after {
   .brand-logo__sticker {
     filter:
       drop-shadow(0 0 0.8px var(--ink-brown))
-      drop-shadow(0.8px 1.2px 0 var(--logo-hard-shadow));
+      drop-shadow(1px 1.5px 0 var(--logo-hard-shadow));
   }
 
   .brand-logo__text {
-    font-size: 13px;
+    font-size: 16px;
     font-weight: 700;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.8px;
     line-height: 1.1;
   }
 
   .brand-logo__text::before {
-    -webkit-text-stroke: 2.6px var(--logo-stroke-color);
+    -webkit-text-stroke: 3px var(--logo-stroke-color);
   }
 
   .brand-logo__badge,
@@ -1880,74 +1881,11 @@ body::after {
     display: none;
   }
 
-  /* 上层行右：紧凑难度胶囊 + 3 枚小圆形功能键，单行对齐不换行 */
-  .top-bar__controls {
-    grid-column: 2 / 3;
-    grid-row: 1;
-    justify-self: end;
-  }
-
-  .top-bar__controls-row {
-    flex-wrap: nowrap;
-    gap: 5px;
-  }
-
-  .difficulty-switcher {
-    padding: 2px;
-    border-width: 2px;
-    box-shadow:
-      inset 0 1.5px 0 rgba(255, 255, 255, 0.85),
-      0 2px 0 var(--cream-lip),
-      0 3.5px 0 var(--ink-brown);
-  }
-
-  .difficulty-switcher__slider {
-    top: 2px;
-    bottom: 2px;
-    border-width: 1.6px;
-  }
-
-  .diff-btn {
-    padding: 4.5px 7px;
-    font-size: 11.5px;
-    line-height: 1.1;
-  }
-
-  .top-bar__actions {
-    flex-wrap: nowrap;
-    gap: 4px;
-  }
-
-  .icon-btn {
-    width: 31px;
-    height: 31px;
-    border-width: 2px;
-    box-shadow:
-      inset 0 1.5px 0 rgba(255, 255, 255, 0.78),
-      0 2px 0 var(--peach-lip),
-      0 3.5px 0 var(--ink-brown);
-  }
-
-  .icon-btn::before {
-    width: 7px;
-    height: 3.5px;
-    top: 2.5px;
-    left: 5px;
-  }
-
-  .icon-btn::after {
-    display: none;
-  }
-
-  .svg-icon--round {
-    width: 16px;
-    height: 16px;
-  }
-
-  /* 下层行：居中紧凑猫耳主招牌 + 3 个迷你状态胶囊 */
+  /* 第 2 行居中：「萌趣连连看」猫耳主招牌 + 3 个状态胶囊整体上移紧贴上方留白 */
   .top-bar__status {
     grid-column: 1 / -1;
     grid-row: 2;
+    margin-top: -2px;
   }
 
   .level-plaque {
@@ -1956,15 +1894,15 @@ body::after {
   }
 
   .level-plaque__banner {
-    width: min(232px, 62vw);
+    width: min(238px, 62vw);
     filter: drop-shadow(0 4px 9px rgba(92, 58, 33, 0.16));
   }
 
   .game-name-title {
-    font-size: 22px;
+    font-size: 22.5px;
     margin-top: 7px;
     letter-spacing: 2px;
-    -webkit-text-stroke: 3.4px #6b3e2b;
+    -webkit-text-stroke: 3.5px #6b3e2b;
     text-shadow:
       0 2px 0 rgba(92, 58, 33, 0.30),
       0 4px 10px rgba(244, 152, 162, 0.36);
@@ -1972,23 +1910,91 @@ body::after {
 
   .status-pills {
     margin-top: -5px;
-    gap: 5px;
+    gap: 6px;
     flex-wrap: nowrap;
   }
 
   .pill-badge {
-    padding: 2.5px 8.5px;
+    padding: 3px 9px;
     font-size: 11.5px;
     line-height: 1.15;
     border-width: 1.8px;
     box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.85), 0 2px 0 rgba(92, 58, 33, 0.20);
   }
 
-  /* 中部棋盘舞台：在紧凑顶栏与抬高底栏之间自然居中放大 */
+  /* 第 3 行居中：将「简单/普通/困难」与 3 个圆形功能标挪到游戏名与状态胶囊下方并适当放大，手指好点 */
+  .top-bar__controls {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    justify-self: center;
+    margin-top: 4px;
+  }
+
+  .top-bar__controls-row {
+    flex-wrap: nowrap;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .difficulty-switcher {
+    padding: 3px;
+    border-width: 2.2px;
+    box-shadow:
+      inset 0 2px 0 rgba(255, 255, 255, 0.85),
+      0 2.5px 0 var(--cream-lip),
+      0 4px 0 var(--ink-brown);
+  }
+
+  .difficulty-switcher__slider {
+    top: 3px;
+    bottom: 3px;
+    border-width: 1.8px;
+  }
+
+  .diff-btn {
+    padding: 6px 12px;
+    font-size: 13.5px;
+    line-height: 1.1;
+  }
+
+  .top-bar__actions {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .icon-btn {
+    width: 38px;
+    height: 38px;
+    border-width: 2.2px;
+    box-shadow:
+      inset 0 2px 0 rgba(255, 255, 255, 0.78),
+      0 2.5px 0 var(--peach-lip),
+      0 4px 0 var(--ink-brown);
+  }
+
+  .icon-btn::before {
+    width: 9px;
+    height: 4px;
+    top: 3px;
+    left: 6px;
+  }
+
+  .icon-btn::after {
+    display: none;
+  }
+
+  .svg-icon--round {
+    width: 20px;
+    height: 20px;
+  }
+
+  /* 中部棋盘舞台：通过顶部留白整体下调至中间浅色空白区域，与上方猫架及小猫拉开清晰间距 */
   .board-stage {
     flex: 1 1 auto;
     width: 100%;
     min-height: 0;
+    margin-top: clamp(54px, 9.5dvh, 112px);
+    align-items: center;
   }
 
   .board-frame {
@@ -2139,69 +2145,65 @@ body::after {
   }
 }
 
-/* 常见主流手机窄屏（<= 395px，如 iPhone 13/14/15/SE 与 360px 安卓）：确保上层行严格单行零拥挤 */
+/* 常见主流手机窄屏（<= 395px，如 iPhone 13/14/15/SE 与 360px 安卓）：保持放大好点且零横向溢出 */
 @media (max-width: 395px) {
   .app {
-    padding-left: 6px;
-    padding-right: 6px;
-  }
-
-  .top-bar {
-    gap: 3px 4px;
+    padding-left: 8px;
+    padding-right: 8px;
   }
 
   .top-bar__brand {
-    height: 38px;
-    gap: 5px;
-    padding: 3px 8px 3px 4px;
+    height: 44px;
+    gap: 6px;
+    padding: 3.5px 11px 3.5px 5px;
   }
 
   .brand-photo {
-    width: 27px;
-    height: 27px;
+    width: 34px;
+    height: 34px;
   }
 
   .brand-logo__text {
-    font-size: 12px;
-    letter-spacing: 0.3px;
-  }
-
-  .top-bar__controls-row {
-    gap: 4px;
-  }
-
-  .diff-btn {
-    padding: 4px 5.5px;
-    font-size: 10.5px;
-  }
-
-  .top-bar__actions {
-    gap: 3.5px;
-  }
-
-  .icon-btn {
-    width: 28px;
-    height: 28px;
-  }
-
-  .svg-icon--round {
-    width: 15px;
-    height: 15px;
+    font-size: 15px;
+    letter-spacing: 0.6px;
   }
 
   .level-plaque__banner {
-    width: min(216px, 60vw);
+    width: min(226px, 60vw);
   }
 
   .game-name-title {
-    font-size: 20.5px;
+    font-size: 21px;
     margin-top: 6px;
-    letter-spacing: 1.6px;
+    letter-spacing: 1.8px;
   }
 
   .pill-badge {
-    padding: 2px 7px;
+    padding: 2.5px 8px;
     font-size: 11px;
+  }
+
+  .top-bar__controls-row {
+    gap: 8px;
+  }
+
+  .diff-btn {
+    padding: 5.5px 10.5px;
+    font-size: 13px;
+  }
+
+  .top-bar__actions {
+    gap: 7px;
+  }
+
+  .icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .svg-icon--round {
+    width: 19px;
+    height: 19px;
   }
 
   .score-item--best,
