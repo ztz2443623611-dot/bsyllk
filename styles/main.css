@@ -157,9 +157,9 @@ body::after {
   );
 }
 
-@media (max-width: 768px), (orientation: portrait) {
+@media (max-width: 1023px), (orientation: portrait) {
   body::before {
-    background-image: url('../bgmobile.png?v=final_clean');
+    background-image: url('../bgmobile.png?v=mobile_v2');
     background-position: center center;
   }
 
@@ -1797,8 +1797,8 @@ body::after {
   }
 }
 
-/* ---- 手机竖屏与窄屏（<= 768px 或竖屏）：一屏完整呈现、零横向滚动、按钮好点不误触 ---- */
-@media (max-width: 768px), (orientation: portrait) and (max-width: 900px) {
+/* ---- 手机竖屏与窄屏（<= 1023px 或竖屏）：紧凑双层手游顶栏 + 棋盘居中放大 + 底部抬高避开 Netlify 角标 ---- */
+@media (max-width: 1023px), (orientation: portrait) {
   html,
   body {
     overflow: hidden;
@@ -1806,28 +1806,38 @@ body::after {
 
   .app {
     width: 100%;
-    padding: 4px 8px 6px;
+    padding: max(6px, env(safe-area-inset-top)) 8px calc(58px + env(safe-area-inset-bottom)) 8px;
     gap: 4px;
     justify-content: space-between;
   }
 
   .top-bar {
     width: 100%;
-    grid-template-columns: minmax(0, 1fr) auto;
+    max-width: 560px;
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr);
     grid-template-rows: auto auto;
-    gap: 6px 6px;
-    padding: 0 2px;
+    align-items: center;
+    gap: 4px 6px;
+    padding: 0;
   }
 
+  /* 上层行左：紧凑奶油名牌（高度 38px~40px，字号 13px，单行不换行） */
   .top-bar__brand {
     grid-column: 1 / 2;
     grid-row: 1;
-    gap: 7px;
-    padding: 0;
-    border: none;
-    border-radius: 0;
-    background: transparent;
-    box-shadow: none;
+    justify-self: start;
+    height: 40px;
+    gap: 6px;
+    padding: 3px 10px 3px 4px;
+    border-radius: var(--radius-pill);
+    border: 2px solid var(--ink-brown);
+    background: linear-gradient(180deg, #fffdf8 0%, #fff6e8 74%, #fcebd5 100%);
+    box-shadow:
+      inset 0 2px 0 rgba(255, 255, 255, 0.92),
+      0 2px 0 var(--cream-lip),
+      0 3.5px 0 var(--ink-brown),
+      0 5px 10px var(--ink-shadow-soft);
+    --logo-stroke-width: 3px;
   }
 
   .top-bar__brand::before {
@@ -1835,80 +1845,94 @@ body::after {
   }
 
   .brand-photo {
-    width: var(--photo-size-mobile);
-    height: var(--photo-size-mobile);
-    border-width: 2.5px;
+    width: 30px;
+    height: 30px;
+    border-width: 2px;
+    box-shadow:
+      0 0 0 1.8px var(--ink-brown),
+      0 2px 5px var(--ink-shadow-soft);
+    transform: none;
   }
 
   .brand-logo {
-    gap: 2px;
+    gap: 0;
+  }
+
+  .brand-logo__sticker {
+    filter:
+      drop-shadow(0 0 0.8px var(--ink-brown))
+      drop-shadow(0.8px 1.2px 0 var(--logo-hard-shadow));
   }
 
   .brand-logo__text {
-    font-size: var(--logo-size-mobile);
-    letter-spacing: 1px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    line-height: 1.1;
   }
 
   .brand-logo__text::before {
-    -webkit-text-stroke: 4px var(--logo-stroke-color);
+    -webkit-text-stroke: 2.6px var(--logo-stroke-color);
   }
 
-  .brand-logo__badge {
-    font-size: 8.5px;
-    padding: 2px 7px;
-  }
-
-  .brand-logo__sparkle--a {
-    width: 11px;
-    height: 11px;
-    right: -7px;
-  }
-
-  .brand-logo__sparkle--b {
+  .brand-logo__badge,
+  .brand-logo__sparkle {
     display: none;
   }
 
+  /* 上层行右：紧凑难度胶囊 + 3 枚小圆形功能键，单行对齐不换行 */
   .top-bar__controls {
     grid-column: 2 / 3;
     grid-row: 1;
+    justify-self: end;
   }
 
   .top-bar__controls-row {
+    flex-wrap: nowrap;
     gap: 5px;
   }
 
   .difficulty-switcher {
     padding: 2px;
+    border-width: 2px;
     box-shadow:
-      inset 0 2px 0 rgba(255, 255, 255, 0.85),
-      0 2.5px 0 var(--cream-lip),
-      0 4.5px 0 var(--ink-brown);
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.85),
+      0 2px 0 var(--cream-lip),
+      0 3.5px 0 var(--ink-brown);
+  }
+
+  .difficulty-switcher__slider {
+    top: 2px;
+    bottom: 2px;
+    border-width: 1.6px;
   }
 
   .diff-btn {
-    padding: 5px 7px;
-    font-size: 11px;
+    padding: 4.5px 7px;
+    font-size: 11.5px;
+    line-height: 1.1;
   }
 
   .top-bar__actions {
-    gap: 5px;
+    flex-wrap: nowrap;
+    gap: 4px;
   }
 
   .icon-btn {
-    width: 34px;
-    height: 34px;
-    border-width: 2.2px;
+    width: 31px;
+    height: 31px;
+    border-width: 2px;
     box-shadow:
-      inset 0 2px 0 rgba(255, 255, 255, 0.78),
-      0 2.5px 0 var(--peach-lip),
-      0 4.5px 0 var(--ink-brown);
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.78),
+      0 2px 0 var(--peach-lip),
+      0 3.5px 0 var(--ink-brown);
   }
 
   .icon-btn::before {
-    width: 8px;
-    height: 4px;
-    top: 3px;
-    left: 6px;
+    width: 7px;
+    height: 3.5px;
+    top: 2.5px;
+    left: 5px;
   }
 
   .icon-btn::after {
@@ -1916,10 +1940,11 @@ body::after {
   }
 
   .svg-icon--round {
-    width: 18px;
-    height: 18px;
+    width: 16px;
+    height: 16px;
   }
 
+  /* 下层行：居中紧凑猫耳主招牌 + 3 个迷你状态胶囊 */
   .top-bar__status {
     grid-column: 1 / -1;
     grid-row: 2;
@@ -1927,33 +1952,43 @@ body::after {
 
   .level-plaque {
     width: 100%;
-    max-width: 356px;
+    max-width: 340px;
   }
 
   .level-plaque__banner {
-    width: min(292px, 80vw);
+    width: min(232px, 62vw);
+    filter: drop-shadow(0 4px 9px rgba(92, 58, 33, 0.16));
   }
 
   .game-name-title {
-    font-size: 24px;
-    margin-top: 9px;
-    letter-spacing: 2.2px;
-    -webkit-text-stroke: 3.8px #6b3e2b;
+    font-size: 22px;
+    margin-top: 7px;
+    letter-spacing: 2px;
+    -webkit-text-stroke: 3.4px #6b3e2b;
+    text-shadow:
+      0 2px 0 rgba(92, 58, 33, 0.30),
+      0 4px 10px rgba(244, 152, 162, 0.36);
   }
 
   .status-pills {
-    margin-top: -4px;
+    margin-top: -5px;
     gap: 5px;
+    flex-wrap: nowrap;
   }
 
   .pill-badge {
-    padding: 3px 8px;
-    font-size: 11px;
+    padding: 2.5px 8.5px;
+    font-size: 11.5px;
+    line-height: 1.15;
     border-width: 1.8px;
+    box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.85), 0 2px 0 rgba(92, 58, 33, 0.20);
   }
 
+  /* 中部棋盘舞台：在紧凑顶栏与抬高底栏之间自然居中放大 */
   .board-stage {
     flex: 1 1 auto;
+    width: 100%;
+    min-height: 0;
   }
 
   .board-frame {
@@ -1987,35 +2022,36 @@ body::after {
       0 0 0 3.5px rgba(255, 224, 116, 0.92);
   }
 
-  /* 底部双行：上行（得分 + 桃粉星星进度条），下行（4 大果冻方块道具按钮） */
+  /* 底部双行：整体已通过 .app padding-bottom 抬高，4 大道具完整露出在 Netlify 角标上方 */
   .bottom-bar {
     width: 100%;
+    max-width: 520px;
     flex-direction: column-reverse;
     align-items: stretch;
-    gap: 8px;
+    gap: 7px;
     padding: 0 2px 4px;
   }
 
   .hud-group {
     flex-direction: row;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
   }
 
   .score-cluster {
     align-self: center;
-    padding: 4px 10px;
-    gap: 8px;
+    padding: 3.5px 9px;
+    gap: 7px;
     flex-shrink: 0;
-    border-width: 2.2px;
+    border-width: 2px;
     box-shadow:
-      inset 0 2px 0 rgba(255, 255, 255, 0.88),
-      0 2.5px 0 var(--cream-lip),
-      0 4.5px 0 var(--ink-brown);
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.88),
+      0 2px 0 var(--cream-lip),
+      0 3.5px 0 var(--ink-brown);
   }
 
   .score-item {
-    gap: 4px;
+    gap: 3px;
   }
 
   .score-item__label {
@@ -2023,113 +2059,149 @@ body::after {
   }
 
   .score-item--main .score-item__val {
-    font-size: 17px;
+    font-size: 16px;
   }
 
   .score-item--best .score-item__val {
-    font-size: 13.5px;
+    font-size: 13px;
   }
 
   .score-divider {
-    height: 13px;
+    height: 12px;
   }
 
   .timer-wrap {
-    gap: 6px;
+    gap: 5px;
   }
 
   .timer-track {
-    height: 24px;
-    border-width: 2.2px;
+    height: 22px;
+    border-width: 2px;
     box-shadow:
-      inset 0 2px 0 rgba(255, 255, 255, 0.65),
-      0 2.5px 0 var(--peach-lip),
-      0 4.5px 0 var(--ink-brown);
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.65),
+      0 2px 0 var(--peach-lip),
+      0 3.5px 0 var(--ink-brown);
   }
 
   .timer-fill__star {
-    width: 22px;
-    height: 22px;
-    right: -11px;
+    width: 20px;
+    height: 20px;
+    right: -10px;
   }
 
   .timer-text {
-    font-size: 12.5px;
-    min-width: 52px;
-    padding: 3px 7px;
-    border-width: 2.2px;
+    font-size: 12px;
+    min-width: 48px;
+    padding: 2.5px 6px;
+    border-width: 2px;
     box-shadow:
       inset 0 1.5px 0 rgba(255, 255, 255, 0.85),
-      0 2.5px 0 var(--cream-lip),
-      0 4.5px 0 var(--ink-brown);
+      0 2px 0 var(--cream-lip),
+      0 3.5px 0 var(--ink-brown);
   }
 
   .tools-group {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 9px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
     width: 100%;
   }
 
   .tool-btn {
     width: 100%;
-    height: 60px;
-    border-radius: 16px;
-    border-width: 2.3px;
+    height: 54px;
+    border-radius: 15px;
+    border-width: 2.2px;
+    padding: 3px 4px 4px;
     box-shadow:
-      inset 0 2.5px 0 rgba(255, 255, 255, 0.74),
-      0 3.5px 0 var(--btn-lip),
-      0 5.5px 0 var(--ink-brown),
-      0 8px 12px var(--ink-shadow);
+      inset 0 2px 0 rgba(255, 255, 255, 0.74),
+      0 3px 0 var(--btn-lip),
+      0 5px 0 var(--ink-brown),
+      0 7px 10px var(--ink-shadow);
   }
 
   .svg-icon--tool {
-    width: 30px;
-    height: 30px;
+    width: 26px;
+    height: 26px;
   }
 
   .tool-btn__label {
-    font-size: 12.5px;
+    font-size: 12px;
   }
 
   .tool-btn__badge {
-    top: -7px;
-    right: -6px;
-    min-width: 22px;
-    height: 22px;
-    font-size: 11px;
-    border-width: 2px;
+    top: -6px;
+    right: -5px;
+    min-width: 20px;
+    height: 20px;
+    font-size: 10.5px;
+    border-width: 1.8px;
   }
 }
 
-/* 超窄小屏（<= 390px）进一步保护不拥挤、零横向溢出 */
-@media (max-width: 390px) {
+/* 常见主流手机窄屏（<= 395px，如 iPhone 13/14/15/SE 与 360px 安卓）：确保上层行严格单行零拥挤 */
+@media (max-width: 395px) {
+  .app {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+
+  .top-bar {
+    gap: 3px 4px;
+  }
+
+  .top-bar__brand {
+    height: 38px;
+    gap: 5px;
+    padding: 3px 8px 3px 4px;
+  }
+
   .brand-photo {
-    width: 40px;
-    height: 40px;
+    width: 27px;
+    height: 27px;
   }
 
   .brand-logo__text {
-    font-size: 18px;
+    font-size: 12px;
+    letter-spacing: 0.3px;
   }
 
-  .brand-logo__badge {
-    display: none;
+  .top-bar__controls-row {
+    gap: 4px;
   }
 
   .diff-btn {
-    padding: 4px 6px;
+    padding: 4px 5.5px;
     font-size: 10.5px;
   }
 
+  .top-bar__actions {
+    gap: 3.5px;
+  }
+
   .icon-btn {
-    width: 30px;
-    height: 30px;
+    width: 28px;
+    height: 28px;
   }
 
   .svg-icon--round {
-    width: 16px;
-    height: 16px;
+    width: 15px;
+    height: 15px;
+  }
+
+  .level-plaque__banner {
+    width: min(216px, 60vw);
+  }
+
+  .game-name-title {
+    font-size: 20.5px;
+    margin-top: 6px;
+    letter-spacing: 1.6px;
+  }
+
+  .pill-badge {
+    padding: 2px 7px;
+    font-size: 11px;
   }
 
   .score-item--best,
@@ -2138,12 +2210,16 @@ body::after {
   }
 
   .tool-btn {
-    height: 54px;
+    height: 50px;
   }
 
   .svg-icon--tool {
-    width: 26px;
-    height: 26px;
+    width: 24px;
+    height: 24px;
+  }
+
+  .tool-btn__label {
+    font-size: 11.5px;
   }
 }
 
