@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>萌趣连连看 · 巴沙鱼特定版</title>
+  <link rel="stylesheet" href="styles/fonts.css" />
+  <link rel="stylesheet" href="styles/main.css" />
+</head>
+<body>
+  <!-- 预留装饰锚点（全屏手绘背景已自带场景装饰） -->
+  <div id="bg-decorations" class="bg-decorations" aria-hidden="true"></div>
+
+  <div class="app">
+    <!-- 顶部悬浮 HUD：无白通栏，三段式均衡分布（左：头像+定制标识 / 中：猫耳花朵关卡铭牌 / 右：果冻难度胶囊+圆形按键） -->
+    <header class="top-bar">
+      <div class="top-bar__brand">
+        <div id="brand-photo" class="brand-photo" aria-label="头像贴纸"></div>
+        <div class="brand-stack">
+          <div id="brand-logo" class="brand-logo" aria-label="巴沙鱼特定版"></div>
+        </div>
+      </div>
+
+      <div class="top-bar__status" aria-label="游戏名称与当前关卡状态">
+        <div class="level-plaque">
+          <div class="level-plaque__banner">
+            <div class="level-plaque__bg" data-icon="plaqueBanner" aria-hidden="true"></div>
+            <div id="brand-tagline" class="game-name-title" data-text="萌趣连连看">萌趣连连看</div>
+          </div>
+          <div class="status-pills" aria-label="关卡与进度状态">
+            <span id="level-badge" class="pill-badge pill-badge--gold">第 1 关</span>
+            <span id="remain-badge" class="pill-badge pill-badge--berry">剩余 30 对</span>
+            <span id="kinds-badge" class="pill-badge pill-badge--soft">12 种图案</span>
+            <span id="shift-badge" class="pill-badge pill-badge--shift is-hidden">向左平移</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="top-bar__controls">
+        <div class="top-bar__controls-row">
+          <div id="difficulty-switcher" class="difficulty-switcher" role="tablist" aria-label="难度选择"></div>
+
+          <div class="top-bar__actions">
+            <button
+              id="btn-shift-mode"
+              type="button"
+              class="icon-btn"
+              data-tooltip="平移模式：关（第10关起自动开启）"
+              aria-label="切换平移模式"
+              aria-pressed="false"
+            ></button>
+            <button
+              id="btn-sound"
+              type="button"
+              class="icon-btn"
+              data-tooltip="音效：已开启"
+              aria-label="开关音效"
+              aria-pressed="true"
+            ></button>
+            <button
+              id="btn-restart"
+              type="button"
+              class="icon-btn"
+              data-tooltip="重新开始本关"
+              aria-label="重新开始本关"
+            ></button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- 中部无框悬浮棋盘舞台（直接呈现在暖粉手绘背景之上） -->
+    <main id="board-stage" class="board-stage">
+      <!-- Combo 连击浮层：位于棋盘正上方，不遮挡方块 -->
+      <div id="combo-banner" class="combo-banner" aria-live="polite"></div>
+
+      <div class="board-frame">
+        <div id="board-grid" class="board-grid" role="grid" aria-label="连连看棋盘"></div>
+        <canvas id="fx-canvas" class="fx-canvas"></canvas>
+
+        <!-- 暂停防偷看奶油遮罩 -->
+        <div id="pause-veil" class="pause-veil" aria-live="polite">
+          <div class="pause-veil__card">
+            <div id="pause-veil-icon" class="pause-veil__icon"></div>
+            <div class="pause-veil__title">游戏已暂停</div>
+            <div class="pause-veil__sub">棋盘已隐藏，随时可以继续挑战</div>
+            <button id="btn-resume" type="button" class="btn btn--primary">继续游戏</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 底部悬浮操作区：4 大圆角方形果冻道具按钮 + 得分胶囊与暖粉桃色星星进度条 -->
+    <footer class="bottom-bar">
+      <div class="tools-group" role="group" aria-label="游戏道具">
+        <button id="btn-hint" type="button" class="tool-btn tool-btn--sky" title="高亮一对可消除方块 (快捷键 H)">
+          <span class="tool-btn__icon" data-icon="hint"></span>
+          <span class="tool-btn__label">提示</span>
+          <span id="count-hint" class="tool-btn__badge">3</span>
+        </button>
+        <button id="btn-shuffle" type="button" class="tool-btn tool-btn--coral" title="打乱剩余方块 (快捷键 R)">
+          <span class="tool-btn__icon" data-icon="shuffle"></span>
+          <span class="tool-btn__label">重排</span>
+          <span id="count-shuffle" class="tool-btn__badge">3</span>
+        </button>
+        <button id="btn-bomb" type="button" class="tool-btn tool-btn--amber" title="随机消除一对相同图案">
+          <span class="tool-btn__icon" data-icon="bomb"></span>
+          <span class="tool-btn__label">炸弹</span>
+          <span id="count-bomb" class="tool-btn__badge">2</span>
+        </button>
+        <button id="btn-pause" type="button" class="tool-btn tool-btn--lavender" title="暂停计时并遮挡棋盘 (快捷键 空格)">
+          <span id="pause-btn-icon" class="tool-btn__icon" data-icon="pause"></span>
+          <span id="pause-btn-label" class="tool-btn__label">暂停</span>
+        </button>
+      </div>
+
+      <div class="hud-group">
+        <div class="score-cluster">
+          <div class="score-item score-item--main">
+            <span class="score-item__label">得分</span>
+            <span id="score-val" class="score-item__val">0</span>
+          </div>
+          <div class="score-divider" aria-hidden="true"></div>
+          <div class="score-item score-item--best">
+            <span class="score-item__label">最高</span>
+            <span id="highscore-val" class="score-item__val">0</span>
+          </div>
+        </div>
+
+        <div id="timer-wrap" class="timer-wrap" aria-label="剩余时间">
+          <div class="timer-track">
+            <div class="timer-track__inner">
+              <div id="timer-fill" class="timer-fill">
+                <span class="timer-fill__star" data-icon="progressStar" aria-hidden="true"></span>
+              </div>
+            </div>
+          </div>
+          <span id="timer-text" class="timer-text">03:00</span>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 轻提示 Toast -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- 统一手绘风格弹窗（过关 / 失败 / 切换难度确认） -->
+  <div id="modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div id="modal-visual" class="modal-card__visual"></div>
+      <h2 id="modal-title" class="modal-card__title">过关啦</h2>
+      <p id="modal-subtitle" class="modal-card__subtitle"></p>
+      <div id="modal-next-preview" class="modal-next-preview is-hidden"></div>
+      <div id="modal-stats" class="modal-stats"></div>
+      <div class="modal-actions">
+        <button id="modal-btn-secondary" type="button" class="btn btn--outline">重玩本关</button>
+        <button id="modal-btn-primary" type="button" class="btn btn--primary">下一关</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 兼容双击 file:// 打开的图案库降级数据（HTTP 运行时优先读取 assets/icons.json） -->
+  <script src="assets/icons-fallback.js"></script>
+
+  <!-- 核心模块按依赖顺序加载 -->
+  <script src="src/config.js"></script>
+  <script src="src/icons.js"></script>
+  <script src="src/icon-library.js"></script>
+  <script src="src/pathfinder.js"></script>
+  <script src="src/board.js"></script>
+  <script src="src/audio.js"></script>
+  <script src="src/renderer.js"></script>
+  <script src="src/game.js"></script>
+  <script src="src/ui.js"></script>
+  <script src="src/main.js"></script>
+</body>
+</html>

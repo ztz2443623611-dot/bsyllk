@@ -1,0 +1,11 @@
+{
+  "name": "qq-lianliankan-web",
+  "version": "1.0.0",
+  "description": "网页版经典 QQ 连连看（三丽鸥 / Hello Kitty 主题）",
+  "private": true,
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test tests/*.test.js",
+    "extract": "py tools/extract_icons.py"
+  }
+}

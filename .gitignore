@@ -1,0 +1,17 @@
+# Original oversized 32K raw PNG (301MB) kept locally; web uses 4K bgdesk.webp
+bgdesk.png
+
+# System & editor temporary files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.tmp
+
+# Python & Node artifacts
+__pycache__/
+*.py[cod]
+node_modules/
+
+# Local deployment metadata
+.netlify/
