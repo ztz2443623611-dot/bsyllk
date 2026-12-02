@@ -109,11 +109,21 @@
         modalStats: document.getElementById('modal-stats'),
         modalPrimaryBtn: document.getElementById('modal-btn-primary'),
         modalSecondaryBtn: document.getElementById('modal-btn-secondary'),
+
+        secretBackdrop: document.getElementById('secret-panel-backdrop'),
+        secretCloseBtn: document.getElementById('secret-panel-close'),
+        secretAutoSolveBtn: document.getElementById('secret-btn-autosolve'),
+        secretFreezeBtn: document.getElementById('secret-toggle-freeze'),
+        secretXrayBtn: document.getElementById('secret-toggle-xray'),
+        secretRefillBtn: document.getElementById('secret-btn-refill'),
+        secretInfiniteBtn: document.getElementById('secret-toggle-infinite'),
+        secretUnlockAllBtn: document.getElementById('secret-btn-unlock-all'),
       };
 
       this._modalPrimaryAction = null;
       this._modalSecondaryAction = null;
       this._homeResumeHandler = null;
+      this._secretCloseCallback = null;
       this._diffButtons = [];
       this._diffSlider = null;
 
@@ -183,6 +193,21 @@
           }
         });
       }
+
+      if (this.els.secretCloseBtn) {
+        this.els.secretCloseBtn.addEventListener('click', () => this.hideSecretPanel(true));
+      }
+      if (this.els.secretBackdrop) {
+        this.els.secretBackdrop.addEventListener('click', (e) => {
+          if (e.target === this.els.secretBackdrop) this.hideSecretPanel(true);
+        });
+      }
+      bind(this.els.secretAutoSolveBtn, 'onSecretAutoSolve');
+      bind(this.els.secretFreezeBtn, 'onSecretToggleFreeze');
+      bind(this.els.secretXrayBtn, 'onSecretToggleXray');
+      bind(this.els.secretRefillBtn, 'onSecretRefillItems');
+      bind(this.els.secretInfiniteBtn, 'onSecretToggleInfinite');
+      bind(this.els.secretUnlockAllBtn, 'onSecretUnlockAll');
 
       if (this.els.modalPrimaryBtn) {
         this.els.modalPrimaryBtn.addEventListener('click', () => {
@@ -649,15 +674,20 @@
         this.els.highScoreVal.textContent = String(snapshot.highScore);
       }
 
-      if (this.els.hintCount) this.els.hintCount.textContent = String(snapshot.items.hint);
-      if (this.els.shuffleCount) this.els.shuffleCount.textContent = String(snapshot.items.shuffle);
-      if (this.els.bombCount) this.els.bombCount.textContent = String(snapshot.items.bomb);
+      const isInf = Boolean(snapshot.cheats && snapshot.cheats.infiniteItems);
+      if (this.els.hintCount) this.els.hintCount.textContent = isInf ? '∞' : String(snapshot.items.hint);
+      if (this.els.shuffleCount) this.els.shuffleCount.textContent = isInf ? '∞' : String(snapshot.items.shuffle);
+      if (this.els.bombCount) this.els.bombCount.textContent = isInf ? '∞' : String(snapshot.items.bomb);
 
       const playing = snapshot.state === 'playing';
       const paused = snapshot.state === 'paused';
-      if (this.els.hintBtn) this.els.hintBtn.disabled = !playing || snapshot.items.hint <= 0;
-      if (this.els.shuffleBtn) this.els.shuffleBtn.disabled = !playing || snapshot.items.shuffle <= 0;
-      if (this.els.bombBtn) this.els.bombBtn.disabled = !playing || snapshot.items.bomb <= 0;
+      if (this.els.hintBtn) this.els.hintBtn.disabled = !playing || (!isInf && snapshot.items.hint <= 0);
+      if (this.els.shuffleBtn) this.els.shuffleBtn.disabled = !playing || (!isInf && snapshot.items.shuffle <= 0);
+      if (this.els.bombBtn) this.els.bombBtn.disabled = !playing || (!isInf && snapshot.items.bomb <= 0);
+
+      if (snapshot.cheats) {
+        this.syncSecretPanelState(snapshot.cheats);
+      }
 
       if (this.els.pauseBtn) {
         this.els.pauseBtn.disabled = !playing && !paused;
@@ -920,6 +950,45 @@
     hideModal() {
       if (this.els.modalBackdrop) {
         this.els.modalBackdrop.classList.remove('is-visible');
+      }
+    }
+
+    syncSecretPanelState(cheats = {}) {
+      const updateSwitch = (el, on, onLabel, offLabel) => {
+        if (!el) return;
+        el.classList.toggle('is-on', Boolean(on));
+        el.setAttribute('aria-checked', String(Boolean(on)));
+        el.textContent = on ? onLabel : offLabel;
+      };
+      updateSwitch(this.els.secretFreezeBtn, cheats.freezeTime, '已开启', '关闭');
+      updateSwitch(this.els.secretXrayBtn, cheats.xrayHint, '已开启', '关闭');
+      updateSwitch(this.els.secretInfiniteBtn, cheats.infiniteItems, '无限:开', '无限:关');
+    }
+
+    isSecretPanelOpen() {
+      return Boolean(
+        this.els.secretBackdrop &&
+        this.els.secretBackdrop.classList.contains('is-visible')
+      );
+    }
+
+    showSecretPanel(cheats = {}, { onClose } = {}) {
+      if (!this.els.secretBackdrop) return;
+      this.syncSecretPanelState(cheats);
+      this._secretCloseCallback = typeof onClose === 'function' ? onClose : null;
+      this.els.secretBackdrop.classList.add('is-visible');
+      this.els.secretBackdrop.setAttribute('aria-hidden', 'false');
+    }
+
+    hideSecretPanel(invokeCloseCallback = false) {
+      if (this.els.secretBackdrop) {
+        this.els.secretBackdrop.classList.remove('is-visible');
+        this.els.secretBackdrop.setAttribute('aria-hidden', 'true');
+      }
+      const cb = this._secretCloseCallback;
+      this._secretCloseCallback = null;
+      if (invokeCloseCallback && typeof cb === 'function') {
+        cb();
       }
     }
   }

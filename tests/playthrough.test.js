@@ -467,3 +467,68 @@ test('无感本地自动存档与读档续玩、异常数据兜底、分难度�
   assert.equal(c3.level, 1);
   c3.destroy();
 });
+
+test('隐藏特权面板核心能力：时间冻结/切关恢复、透视眼常驻提示、道具补满与无限、一键解锁全50关', async () => {
+  let fakeNow = 90000;
+  const storage = makeMemoryStorage();
+  const hints = [];
+  const controller = new GameController({
+    config: GAME_CONFIG,
+    storage,
+    nowFn: () => fakeNow,
+    rng: makeRng(13579),
+    callbacks: {
+      onHintChange: (h) => hints.push(h),
+    },
+  });
+
+  controller.setIconLibrary(ALL_ICONS, { difficultyId: 'normal' });
+  assert.deepEqual(controller.cheats, { freezeTime: false, xrayHint: false, infiniteItems: false });
+
+  // 1) 时间冻结：tick 不扣剩余时间，消除依然加分，切关自动恢复倒计时
+  const t0 = controller.timeLeft;
+  controller.setFreezeTime(true);
+  controller.tick(30);
+  assert.equal(controller.timeLeft, t0);
+  const p0 = Board.findHint(controller.grid);
+  await controller.handleTileClick(p0.a);
+  await controller.handleTileClick(p0.b);
+  assert.ok(controller.score >= 10);
+
+  // 2) 透视眼常驻提示：开启即高亮且不扣提示次数，消一对后自动切下一对
+  const hintCountBefore = controller.items.hint;
+  controller.setXrayHint(true);
+  assert.equal(controller.items.hint, hintCountBefore);
+  assert.ok(controller.activeHint);
+  const p1 = controller.activeHint;
+  await controller.handleTileClick(p1.a);
+  await controller.handleTileClick(p1.b);
+  assert.ok(controller.activeHint, '透视眼消除后应自动高亮下一对');
+
+  // 3) 无限道具 + 一键补满
+  controller.setInfiniteItems(true);
+  const bombBefore = controller.items.bomb;
+  await controller.useBomb();
+  assert.equal(controller.items.bomb, bombBefore);
+  controller.setInfiniteItems(false);
+  await controller.useBomb();
+  assert.equal(controller.items.bomb, bombBefore - 1);
+  controller.refillItems();
+  assert.equal(controller.items.bomb, 2);
+
+  // 4) 一键解锁全部 50 关并持久化
+  controller.unlockAllLevels();
+  assert.equal(controller.unlockedLevel, 50);
+  const reloadedProfile = controller.getProgress('normal');
+  assert.equal(reloadedProfile.unlockedLevel, 50);
+
+  // 5) 切关后时间冻结自动恢复正常
+  controller.selectLevel(50);
+  assert.equal(controller.level, 50);
+  assert.equal(controller.cheats.freezeTime, false);
+  const t50 = controller.timeLeft;
+  controller.tick(5);
+  assert.equal(controller.timeLeft, t50 - 5);
+
+  controller.destroy();
+});

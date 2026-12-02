@@ -206,6 +206,45 @@
           },
         });
       },
+      onSecretAutoSolve: () => {
+        if (!controller) return;
+        if (currentScreen !== 'game' || controller.state !== 'playing') {
+          ui.showToast('请先进入任意关卡再启动优雅自动消哦', 2000);
+          return;
+        }
+        ui.hideSecretPanel(true);
+        controller.startAutoSolve(120);
+        ui.showToast('⚡ 优雅自动消已启动！', 1600);
+      },
+      onSecretToggleFreeze: () => {
+        if (!controller) return;
+        const next = !controller.cheats.freezeTime;
+        controller.setFreezeTime(next);
+        ui.showToast(next ? '⏳ 本关时间已冻结' : '⏳ 已恢复倒计时', 1600);
+      },
+      onSecretToggleXray: () => {
+        if (!controller) return;
+        const next = !controller.cheats.xrayHint;
+        controller.setXrayHint(next);
+        ui.showToast(next ? '👁️ 透视眼已开启' : '👁️ 透视眼已关闭', 1600);
+      },
+      onSecretRefillItems: () => {
+        if (!controller) return;
+        controller.refillItems();
+      },
+      onSecretToggleInfinite: () => {
+        if (!controller) return;
+        const next = !controller.cheats.infiniteItems;
+        controller.setInfiniteItems(next);
+        ui.showToast(next ? '🎒 无限道具已开启' : '🎒 无限道具已关闭', 1600);
+      },
+      onSecretUnlockAll: () => {
+        if (!controller) return;
+        controller.unlockAllLevels();
+        if (currentScreen === 'home') {
+          refreshHomeLobby(false);
+        }
+      },
     });
 
     controller = new GameController({
@@ -227,14 +266,14 @@
         onMismatch: ({ second }) => {
           renderer.shakeTile(second, GAME_CONFIG.animation.shakeDurationMs);
         },
-        onAnimateMatch: ({ a, b, path }) => {
+        onAnimateMatch: ({ a, b, path, fast }) => {
           return renderer.playMatchAnimation({
             a,
             b,
             path,
-            lineDurationMs: GAME_CONFIG.animation.lineDurationMs,
-            vanishDurationMs: GAME_CONFIG.animation.vanishDurationMs,
-            particleCount: GAME_CONFIG.animation.particleCount,
+            lineDurationMs: fast ? 70 : GAME_CONFIG.animation.lineDurationMs,
+            vanishDurationMs: fast ? 55 : GAME_CONFIG.animation.vanishDurationMs,
+            particleCount: fast ? 8 : GAME_CONFIG.animation.particleCount,
           });
         },
         onAnimateBomb: ({ a, b }) => {
@@ -301,10 +340,71 @@
       },
     });
 
-    // 快捷键支持（仅在游戏界面生效：空格暂停、H 提示、R 重排）
+    // ---- 隐形暗号呼出「老板专属特权面板」：1.5s 内连点名牌 7 次 OR 键盘盲敲 bsynb ----
+    const toggleSecretPanel = () => {
+      if (!controller) return;
+      if (ui.isSecretPanelOpen()) {
+        ui.hideSecretPanel(true);
+        return;
+      }
+      try {
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          navigator.vibrate([22, 30, 22]);
+        }
+      } catch (_err) {
+        // 忽略不支持震动的设备
+      }
+      sound.playHint();
+      const wasPlaying = currentScreen === 'game' && controller.state === 'playing';
+      if (wasPlaying) {
+        controller._stopTimer();
+      }
+      ui.showSecretPanel(controller.cheats, {
+        onClose: () => {
+          if (wasPlaying && currentScreen === 'game' && controller.state === 'playing') {
+            controller._startTimer();
+          }
+        },
+      });
+    };
+
+    const tapTargets = [
+      document.querySelector('.lobby-brand'),
+      document.querySelector('.top-bar__brand'),
+    ].filter(Boolean);
+    let secretTapTimes = [];
+    for (const target of tapTargets) {
+      target.addEventListener('click', () => {
+        const now = Date.now();
+        secretTapTimes = secretTapTimes.filter((t) => now - t <= 1500);
+        secretTapTimes.push(now);
+        if (secretTapTimes.length >= 7) {
+          secretTapTimes = [];
+          toggleSecretPanel();
+        }
+      });
+    }
+
+    let secretKeyBuffer = '';
+
+    // 快捷键支持（Esc 关闭特权面板 / 盲敲 bsynb 呼出 / 游戏内空格暂停、H 提示、R 重排）
     window.addEventListener('keydown', (e) => {
       if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
-      if (currentScreen !== 'game') return;
+      if (e.code === 'Escape' && ui.isSecretPanelOpen()) {
+        e.preventDefault();
+        ui.hideSecretPanel(true);
+        return;
+      }
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && typeof e.key === 'string' && /^[a-z]$/i.test(e.key)) {
+        secretKeyBuffer = (secretKeyBuffer + e.key.toLowerCase()).slice(-5);
+        if (secretKeyBuffer === 'bsynb') {
+          secretKeyBuffer = '';
+          e.preventDefault();
+          toggleSecretPanel();
+          return;
+        }
+      }
+      if (ui.isSecretPanelOpen() || currentScreen !== 'game') return;
       if (e.code === 'Space') {
         e.preventDefault();
         controller.togglePause();

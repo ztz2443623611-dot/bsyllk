@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>萌趣连连看 · 巴沙鱼特定版</title>
   <link rel="stylesheet" href="styles/fonts.css" />
-  <link rel="stylesheet" href="styles/main.css?v=lobby50_v6" />
+  <link rel="stylesheet" href="styles/main.css?v=secret_v7" />
 </head>
 <body>
   <!-- 预留装饰锚点（全屏手绘背景已自带场景装饰） -->
@@ -238,19 +238,73 @@
     </div>
   </div>
 
+  <!-- 隐藏开发者彩蛋浮层：平时严格 display: none，仅特定暗号可呼出 -->
+  <div id="secret-panel-backdrop" class="modal-backdrop secret-panel-backdrop" role="dialog" aria-modal="true" aria-labelledby="secret-panel-title" aria-hidden="true">
+    <div class="modal-card secret-panel-card">
+      <button id="secret-panel-close" type="button" class="level-select-close" aria-label="关闭特权面板">×</button>
+      <h2 id="secret-panel-title" class="modal-card__title secret-panel__title">🛠️ 老板专属特权面板</h2>
+      <p class="modal-card__subtitle secret-panel__sub">仅限暗号呼出 · 普通玩家完全不可见</p>
+
+      <div class="secret-panel__list">
+        <div class="secret-row">
+          <div class="secret-row__info">
+            <div class="secret-row__name">⚡ 优雅自动消</div>
+            <div class="secret-row__desc">120ms 节奏高连击清盘，触发狂热与正常高分结算</div>
+          </div>
+          <button id="secret-btn-autosolve" type="button" class="btn btn--primary secret-action-btn">启动秒过</button>
+        </div>
+
+        <div class="secret-row">
+          <div class="secret-row__info">
+            <div class="secret-row__name">⏳ 时间冻结</div>
+            <div class="secret-row__desc">暂停本关倒计时流逝，切关或关闭后自动恢复</div>
+          </div>
+          <button id="secret-toggle-freeze" type="button" class="secret-switch" role="switch" aria-checked="false">关闭</button>
+        </div>
+
+        <div class="secret-row">
+          <div class="secret-row__info">
+            <div class="secret-row__name">👁️ 透视眼（常驻提示）</div>
+            <div class="secret-row__desc">始终自动高亮一对可连牌，零消耗无缝切换</div>
+          </div>
+          <button id="secret-toggle-xray" type="button" class="secret-switch" role="switch" aria-checked="false">关闭</button>
+        </div>
+
+        <div class="secret-row">
+          <div class="secret-row__info">
+            <div class="secret-row__name">🎒 道具补满 / 无限道具</div>
+            <div class="secret-row__desc">一键回满提示/重排/炸弹，或开启无限不扣次数</div>
+          </div>
+          <div class="secret-row__controls">
+            <button id="secret-btn-refill" type="button" class="btn btn--outline secret-action-btn">补满</button>
+            <button id="secret-toggle-infinite" type="button" class="secret-switch" role="switch" aria-checked="false">无限:关</button>
+          </div>
+        </div>
+
+        <div class="secret-row">
+          <div class="secret-row__info">
+            <div class="secret-row__name">🔓 一键解锁全部 50 关</div>
+            <div class="secret-row__desc">立即解锁当前难度全部 50 关并永久写入本地存档</div>
+          </div>
+          <button id="secret-btn-unlock-all" type="button" class="btn btn--outline secret-action-btn">立即解锁</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- 兼容双击 file:// 打开的图案库降级数据（HTTP 运行时优先读取 assets/icons.json） -->
   <script src="assets/icons-fallback.js"></script>
 
   <!-- 核心模块按依赖顺序加载 -->
-  <script src="src/config.js?v=lobby50_v6"></script>
-  <script src="src/icons.js?v=lobby50_v6"></script>
-  <script src="src/icon-library.js?v=lobby50_v6"></script>
-  <script src="src/pathfinder.js?v=lobby50_v6"></script>
-  <script src="src/board.js?v=lobby50_v6"></script>
-  <script src="src/audio.js?v=lobby50_v6"></script>
-  <script src="src/renderer.js?v=lobby50_v6"></script>
-  <script src="src/game.js?v=lobby50_v6"></script>
-  <script src="src/ui.js?v=lobby50_v6"></script>
-  <script src="src/main.js?v=lobby50_v6"></script>
+  <script src="src/config.js?v=secret_v7"></script>
+  <script src="src/icons.js?v=secret_v7"></script>
+  <script src="src/icon-library.js?v=secret_v7"></script>
+  <script src="src/pathfinder.js?v=secret_v7"></script>
+  <script src="src/board.js?v=secret_v7"></script>
+  <script src="src/audio.js?v=secret_v7"></script>
+  <script src="src/renderer.js?v=secret_v7"></script>
+  <script src="src/game.js?v=secret_v7"></script>
+  <script src="src/ui.js?v=secret_v7"></script>
+  <script src="src/main.js?v=secret_v7"></script>
 </body>
 </html>

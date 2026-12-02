@@ -105,6 +105,15 @@
       this.luckyHitsThisLevel = 0;
       this.isRecoveryLevel = false;
 
+      // 隐藏开发者彩蛋特权状态（默认全部关闭，对普通玩家零影响）
+      this.cheats = {
+        freezeTime: false,
+        xrayHint: false,
+        infiniteItems: false,
+      };
+      this.autoSolving = false;
+      this._autoSolveTimerId = null;
+
       this.items = getDifficultyItems(this.difficultyId, config);
     }
 
@@ -620,6 +629,7 @@
           selected: null,
           hint: null,
         });
+        this._refreshXrayHint();
         this._emitState();
         this._emit('onToast', `已自动续上：第 ${this.level} 关 · 得分 ${this.score}`);
         this._startTimer();
@@ -682,9 +692,10 @@
     }
 
     /**
-     * 从游戏内返回主界面大厅：立即暂停计时、静默保存残局并退出狂热态。
+     * 从游戏内返回主界面大厅：立即暂停计时、停止自动消、静默保存残局并退出狂热态。
      */
     pauseForLobby() {
+      this.stopAutoSolve();
       this._stopTimer();
       this._clearHint();
       if (this.feverTimeLeft > 0) {
@@ -696,6 +707,107 @@
       }
       this.state = 'idle';
       this._emitState();
+    }
+
+    // ---- 老板专属隐藏特权接口（平时全关，触发暗号后按需调用） ----
+
+    setFreezeTime(enabled) {
+      this.cheats.freezeTime = Boolean(enabled);
+      this._emitState();
+    }
+
+    setXrayHint(enabled) {
+      this.cheats.xrayHint = Boolean(enabled);
+      if (this.cheats.xrayHint) {
+        this._refreshXrayHint();
+      } else {
+        this._clearHint();
+      }
+      this._emitState();
+    }
+
+    setInfiniteItems(enabled) {
+      this.cheats.infiniteItems = Boolean(enabled);
+      this._emitState();
+    }
+
+    refillItems() {
+      const full = getDifficultyItems(this.difficultyId, this.config);
+      this.items = {
+        hint: Math.max(this.items.hint, full.hint),
+        shuffle: Math.max(this.items.shuffle, full.shuffle),
+        bomb: Math.max(this.items.bomb, full.bomb),
+      };
+      if (this.state === 'playing' || this.state === 'paused') {
+        this.saveSession();
+      }
+      this._emitState();
+      this._emit('onToast', '🎒 道具已全部补满！');
+    }
+
+    unlockAllLevels() {
+      const totalLevels = (this.config.levels && this.config.levels.totalLevels) || 50;
+      this.unlockedLevel = totalLevels;
+      this._saveProfile();
+      this._emitState();
+      this._emit('onToast', `🔓 已解锁当前难度全部 ${totalLevels} 关！`);
+    }
+
+    _refreshXrayHint() {
+      if (!this.cheats.xrayHint || this.state !== 'playing' || this.isAnimating) return;
+      const hint = Board.findHint(this.grid);
+      this.activeHint = hint || null;
+      this._emit('onHintChange', this.activeHint);
+    }
+
+    stopAutoSolve() {
+      this.autoSolving = false;
+      if (this._autoSolveTimerId !== null) {
+        clearTimeout(this._autoSolveTimerId);
+        this._autoSolveTimerId = null;
+      }
+    }
+
+    startAutoSolve(intervalMs = 120) {
+      if (this.state !== 'playing') {
+        this._emit('onToast', '请先进入任意关卡再使用优雅自动消哦');
+        return false;
+      }
+      if (this.autoSolving) return true;
+      this.autoSolving = true;
+      const stepDelay = Math.max(40, Number(intervalMs) || 120);
+
+      const runStep = async () => {
+        if (!this.autoSolving || this.state !== 'playing') {
+          this.stopAutoSolve();
+          return;
+        }
+        if (this.isAnimating) {
+          this._autoSolveTimerId = setTimeout(runStep, 40);
+          return;
+        }
+        const pair = Board.findHint(this.grid);
+        if (!pair) {
+          this.stopAutoSolve();
+          return;
+        }
+        // 清理原有选中态，按正常消除流程选中并配对消除（保留连击、狂热、音效与加分）
+        this.selected = null;
+        await this.handleTileClick(pair.a);
+        if (!this.autoSolving || this.state !== 'playing') {
+          this.stopAutoSolve();
+          return;
+        }
+        await this.handleTileClick(pair.b);
+        if (this.autoSolving && this.state === 'playing') {
+          this._autoSolveTimerId = setTimeout(runStep, stepDelay);
+        } else {
+          this.stopAutoSolve();
+        }
+      };
+
+      this._autoSolveTimerId = setTimeout(runStep, 30);
+      return true;
     }
 
     /**
@@ -816,8 +928,12 @@
      * 启动指定关卡（按当前难度曲线计算图案种类、道具配额与时间，第 10 关起自动开启平移模式）。
      */
     startLevel(levelNumber, { preserveScore = false, skipMilestoneToast = false } = {}) {
+      this.stopAutoSolve();
       this._stopTimer();
       this._clearHint();
+
+      // 切关后自动解除本关时间冻结
+      this.cheats.freezeTime = false;
 
       this.level = Math.max(1, Number(levelNumber) || 1);
       if (this.level === 1 && !preserveScore) {
@@ -883,6 +999,7 @@
         selected: this.selected,
         hint: this.activeHint,
       });
+      this._refreshXrayHint();
       this._emitState();
       this.saveSession();
 
@@ -918,12 +1035,14 @@
     togglePause() {
       if (this.isAnimating) return;
       if (this.state === 'playing') {
+        this.stopAutoSolve();
         this.state = 'paused';
         this._stopTimer();
         this._emitState();
       } else if (this.state === 'paused') {
         this.state = 'playing';
         this._startTimer();
+        this._refreshXrayHint();
         this._emitState();
       }
     }
@@ -1084,7 +1203,7 @@
 
       const animPromise = isBomb
         ? this._emit('onAnimateBomb', { a: first, b: second })
-        : this._emit('onAnimateMatch', { a: first, b: second, path });
+        : this._emit('onAnimateMatch', { a: first, b: second, path, fast: this.autoSolving });
       if (animPromise && typeof animPromise.then === 'function') {
         await animPromise;
       }
@@ -1117,6 +1236,7 @@
       }
 
       this._emit('onBoardChange', { grid: this.grid, selected: null, hint: null });
+      this._refreshXrayHint();
       this._emitState();
       this.saveSession();
 
@@ -1133,6 +1253,7 @@
     }
 
     _handleLevelClear() {
+      this.stopAutoSolve();
       this._stopTimer();
       if (this.feverTimeLeft > 0) {
         this.feverTimeLeft = 0;
@@ -1212,6 +1333,7 @@
     }
 
     _handleTimeOut() {
+      this.stopAutoSolve();
       this._stopTimer();
       if (this.feverTimeLeft > 0) {
         this.feverTimeLeft = 0;
@@ -1234,11 +1356,11 @@
 
     useHint() {
       if (this.state !== 'playing' || this.isAnimating) return null;
-      if (this.activeHint) {
+      if (this.activeHint && !this.cheats.xrayHint) {
         this._emit('onHintChange', this.activeHint);
         return this.activeHint;
       }
-      if (this.items.hint <= 0) {
+      if (!this.cheats.infiniteItems && this.items.hint <= 0) {
         this._emit('onToast', '本关提示次数已用完啦~');
         return null;
       }
@@ -1250,28 +1372,34 @@
         return this.useHint();
       }
 
-      this.items.hint -= 1;
+      if (!this.cheats.infiniteItems) {
+        this.items.hint -= 1;
+      }
       this.activeHint = hint;
       this._emit('onSound', 'hint');
       this._emit('onHintChange', hint);
       this._emitState();
       this.saveSession();
 
-      this.hintTimerId = setTimeout(() => {
-        this._clearHint();
-      }, this.config.items.hintDurationMs);
+      if (!this.cheats.xrayHint) {
+        this.hintTimerId = setTimeout(() => {
+          this._clearHint();
+        }, this.config.items.hintDurationMs);
+      }
 
       return hint;
     }
 
     useShuffle() {
       if (this.state !== 'playing' || this.isAnimating) return false;
-      if (this.items.shuffle <= 0) {
+      if (!this.cheats.infiniteItems && this.items.shuffle <= 0) {
         this._emit('onToast', '本关重排次数已用完啦~');
         return false;
       }
 
-      this.items.shuffle -= 1;
+      if (!this.cheats.infiniteItems) {
+        this.items.shuffle -= 1;
+      }
       this.selected = null;
       this._clearHint();
       Board.shuffleRemaining(this.grid, {
@@ -1282,6 +1410,7 @@
       this._emit('onSound', 'shuffle');
       this._emit('onToast', '已为你重新排列方块~');
       this._emit('onBoardChange', { grid: this.grid, selected: null, hint: null });
+      this._refreshXrayHint();
       this._emitState();
       this.saveSession();
       return true;
@@ -1289,7 +1418,7 @@
 
     async useBomb() {
       if (this.state !== 'playing' || this.isAnimating) return null;
-      if (this.items.bomb <= 0) {
+      if (!this.cheats.infiniteItems && this.items.bomb <= 0) {
         this._emit('onToast', '本关炸弹次数已用完啦~');
         return null;
       }
@@ -1297,7 +1426,9 @@
       const pair = Board.findRandomSamePair(this.grid, this.rng);
       if (!pair) return null;
 
-      this.items.bomb -= 1;
+      if (!this.cheats.infiniteItems) {
+        this.items.bomb -= 1;
+      }
       return this._executeMatch(pair.a, pair.b, null, { isBomb: true });
     }
 
@@ -1346,7 +1477,9 @@
       }
 
       this.elapsedSeconds += deltaSec;
-      this.timeLeft = Math.max(0, this.timeLeft - deltaSec);
+      if (!this.cheats.freezeTime) {
+        this.timeLeft = Math.max(0, this.timeLeft - deltaSec);
+      }
 
       // 狂热连击倒计时同步衰减，结束后淡出特效
       let feverJustEnded = false;
@@ -1406,6 +1539,8 @@
         unlockedLevel: this.unlockedLevel,
         clearedLevels: this.clearedLevels.slice(),
         levelStars: { ...this.levelStars },
+        cheats: { ...this.cheats },
+        autoSolving: this.autoSolving,
       };
     }
 
@@ -1414,6 +1549,7 @@
     }
 
     destroy() {
+      this.stopAutoSolve();
       this._stopTimer();
       this._clearHint();
     }
