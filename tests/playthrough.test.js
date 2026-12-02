@@ -121,7 +121,7 @@ for (const [idx, diffId] of ['easy', 'normal', 'hard'].entries()) {
   });
 }
 
-test('第 10 关自动开启平移模式并提示一次，且可在平移模式下顺利通关', async () => {
+test('第 11 关（第 2 章）自动开启平移模式并提示一次，且可在平移模式下顺利通关', async () => {
   let fakeNow = 5000;
   const toasts = [];
   const controller = new GameController({
@@ -133,24 +133,24 @@ test('第 10 关自动开启平移模式并提示一次，且可在平移模式�
   });
 
   controller.setIconLibrary(ALL_ICONS, { difficultyId: 'normal' });
-  controller.startLevel(10);
+  controller.startLevel(11);
 
   assert.equal(controller.shiftDirection, 'left');
-  assert.ok(toasts.some((m) => m.includes('第 10 关') && m.includes('平移')));
+  assert.ok(toasts.some((m) => m.includes('第 11 关') && m.includes('平移')));
 
-  // 确认在平移模式下能顺畅消完整个第 10 关，无死局卡死
+  // 确认在平移模式下能顺畅消完整个第 11 关，无死局卡死
   let steps = 0;
   while (controller.state === 'playing' && steps < 200) {
     steps++;
     const pair = Board.findHint(controller.grid);
-    assert.ok(pair, `第 10 关平移模式第 ${steps} 步应有可消除对`);
+    assert.ok(pair, `第 11 关平移模式第 ${steps} 步应有可消除对`);
     fakeNow += 600;
     await controller.handleTileClick(pair.a);
     await controller.handleTileClick(pair.b);
   }
   assert.equal(controller.state, 'cleared');
 
-  // 进入第 11 关不再重复弹出首次自动平移提示
+  // 进入第 12 关不再重复弹出首次自动平移提示
   const prevToastCount = toasts.filter((m) => m.includes('自动开启方块平移')).length;
   controller.nextLevel();
   const nextToastCount = toasts.filter((m) => m.includes('自动开启方块平移')).length;
@@ -211,9 +211,10 @@ test('超时失败、暂停不扣时、重新开始本关与切换难度重置�
   controller.destroy();
 });
 
-test('15 套异形关卡连续通关验证（含第 15 关巴沙鱼侧影回血局与第 16 关循环）：无死局卡死且全部顺利清空', async () => {
+test('25 套独立异形关卡连续通关验证（第 1~25 关全覆盖 + 第 50 关全通关荣誉结算与星级评定）', async () => {
   let fakeNow = 20000;
   const toasts = [];
+  const clears = [];
   const controller = new GameController({
     config: GAME_CONFIG,
     storage: makeMemoryStorage(),
@@ -221,13 +222,14 @@ test('15 套异形关卡连续通关验证（含第 15 关巴沙鱼侧影回血�
     rng: makeRng(202612),
     callbacks: {
       onToast: (msg) => toasts.push(msg),
+      onLevelClear: (info) => clears.push(info),
     },
   });
 
   controller.setIconLibrary(ALL_ICONS, { difficultyId: 'normal' });
   const visitedShapes = new Set();
 
-  for (let lv = 1; lv <= 15; lv++) {
+  for (let lv = 1; lv <= 25; lv++) {
     const snap = controller.getSnapshot();
     visitedShapes.add(snap.shapeId);
     assert.ok(snap.shapeName, `第 ${lv} 关应有形状名称`);
@@ -248,12 +250,28 @@ test('15 套异形关卡连续通关验证（含第 15 关巴沙鱼侧影回血�
     assert.equal(controller.state, 'cleared', `第 ${lv} 关(${snap.shapeName}) 应顺利清空`);
     assert.equal(Board.countRemaining(controller.grid), 0);
 
-    controller.nextLevel();
+    if (lv < 25) controller.nextLevel();
   }
 
-  assert.equal(visitedShapes.size, 15, '前 15 关应覆盖全部 15 套不同异形模板');
-  assert.equal(controller.getSnapshot().shapeId, 'heart', '第 16 关应回到第 1 套爱心形循环');
+  assert.equal(visitedShapes.size, 25, '前 25 关应覆盖全部 25 套独立异形模板');
   assert.ok(toasts.some((m) => m.includes('第 15 关') && m.includes('巴沙鱼侧影')));
+
+  // 验证第 50 关全通关荣誉结算与星级记录
+  controller.startLevel(50);
+  let steps50 = 0;
+  while (controller.state === 'playing' && steps50 < 200) {
+    steps50++;
+    const pair = Board.findHint(controller.grid);
+    fakeNow += 500;
+    await controller.handleTileClick(pair.a);
+    await controller.handleTileClick(pair.b);
+  }
+  const finaleInfo = clears[clears.length - 1];
+  assert.equal(finaleInfo.level, 50);
+  assert.equal(finaleInfo.isAllClearedFinale, true);
+  assert.equal(finaleInfo.stars, 3);
+  assert.equal(controller.unlockedLevel, 50);
+  assert.equal(controller.levelStars['50'], 3);
   controller.destroy();
 });
 
@@ -415,7 +433,7 @@ test('无感本地自动存档与读档续玩、异常数据兜底、分难度�
   assert.equal(c2.level, 1);
   assert.equal(c2.unlockedLevel, 2);
   assert.equal(c2.selectLevel(3), false);
-  assert.ok(restoreToasts.some((m) => m.includes('先通关上一关再解锁哦')));
+  assert.ok(restoreToasts.some((m) => m.includes('先通关第 2 关解锁哦')));
 
   // 5) 重开本关不丢解锁进度与最高分
   const prevBest = c2.highScore;

@@ -168,9 +168,9 @@ test('炸弹道具可随机找到一对相同图案', () => {
   assert.notDeepEqual(pair.a, pair.b);
 });
 
-test('15 套异形镂空关卡模板全量校验：尺寸正确、有效格数为偶数、区间合规、随难度递增、必有解且重排不破坏镂空', () => {
+test('25 套异形镂空关卡模板全量校验：尺寸正确、有效格数为偶数、区间合规、随难度递增、必有解且重排不破坏镂空', () => {
   const shapes = GAME_CONFIG.boardShapes;
-  assert.equal(shapes.length, 15, `应内置 15 套异形模板，当前为 ${shapes.length} 套`);
+  assert.equal(shapes.length, 25, `应内置 25 套异形模板，当前为 ${shapes.length} 套`);
 
   const iconIds = Array.from({ length: 30 }, (_, i) => i + 1);
   const diffOrder = ['easy', 'normal', 'hard'];

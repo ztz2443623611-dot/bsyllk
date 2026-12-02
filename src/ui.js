@@ -46,6 +46,21 @@
       this.lastDisplayedScore = 0;
 
       this.els = {
+        homeScreen: document.getElementById('home-screen'),
+        gameScreen: document.getElementById('game-screen'),
+        homeBrandPhoto: document.getElementById('home-brand-photo'),
+        homeSoundBtn: document.getElementById('btn-home-sound'),
+        homeDiffSwitcher: document.getElementById('home-difficulty-switcher'),
+        homeStatCleared: document.getElementById('home-stat-cleared'),
+        homeStatStars: document.getElementById('home-stat-stars'),
+        homeStatBest: document.getElementById('home-stat-best'),
+        homeResumeCard: document.getElementById('home-resume-card'),
+        homeResumeDetail: document.getElementById('home-resume-detail'),
+        homeChapterTabs: document.getElementById('home-chapter-tabs'),
+        homeChapterDesc: document.getElementById('home-chapter-desc'),
+        homeChapterStars: document.getElementById('home-chapter-stars'),
+        homeLevelGrid: document.getElementById('home-level-grid'),
+
         decorations: document.getElementById('bg-decorations'),
         brandPhoto: document.getElementById('brand-photo'),
         brandLogo: document.getElementById('brand-logo'),
@@ -58,6 +73,7 @@
         shiftBadge: document.getElementById('shift-badge'),
         difficultySwitcher: document.getElementById('difficulty-switcher'),
 
+        homeBtn: document.getElementById('btn-home'),
         shiftToggleBtn: document.getElementById('btn-shift-mode'),
         soundBtn: document.getElementById('btn-sound'),
         restartBtn: document.getElementById('btn-restart'),
@@ -93,16 +109,11 @@
         modalStats: document.getElementById('modal-stats'),
         modalPrimaryBtn: document.getElementById('modal-btn-primary'),
         modalSecondaryBtn: document.getElementById('modal-btn-secondary'),
-
-        levelSelectBackdrop: document.getElementById('level-select-backdrop'),
-        levelSelectSubtitle: document.getElementById('level-select-subtitle'),
-        levelSelectGrid: document.getElementById('level-select-grid'),
-        levelSelectCloseBtn: document.getElementById('level-select-close'),
       };
 
       this._modalPrimaryAction = null;
       this._modalSecondaryAction = null;
-      this._levelSelectCloseCallback = null;
+      this._homeResumeHandler = null;
       this._diffButtons = [];
       this._diffSlider = null;
 
@@ -130,6 +141,9 @@
         const name = el.getAttribute('data-icon');
         el.innerHTML = Icons.getIcon(name);
       });
+      if (this.els.homeBtn) {
+        this.els.homeBtn.innerHTML = Icons.getIcon('home');
+      }
       if (this.els.shiftToggleBtn) {
         this.els.shiftToggleBtn.innerHTML = Icons.getIcon('shift');
       }
@@ -150,6 +164,8 @@
       };
 
       bind(this.els.soundBtn, 'onToggleSound');
+      bind(this.els.homeSoundBtn, 'onToggleSound');
+      bind(this.els.homeBtn, 'onGoHome');
       bind(this.els.shiftToggleBtn, 'onToggleShiftMode');
       bind(this.els.restartBtn, 'onRestart');
       bind(this.els.hintBtn, 'onHint');
@@ -157,18 +173,13 @@
       bind(this.els.bombBtn, 'onBomb');
       bind(this.els.pauseBtn, 'onTogglePause');
       bind(this.els.resumeBtn, 'onTogglePause');
-      bind(this.els.levelBadge, 'onOpenLevelSelect');
-      bind(this.els.bestLevelBadge, 'onOpenLevelSelect');
+      bind(this.els.levelBadge, 'onGoHome');
+      bind(this.els.bestLevelBadge, 'onGoHome');
 
-      if (this.els.levelSelectCloseBtn) {
-        this.els.levelSelectCloseBtn.addEventListener('click', () => {
-          this.hideLevelSelectModal(true);
-        });
-      }
-      if (this.els.levelSelectBackdrop) {
-        this.els.levelSelectBackdrop.addEventListener('click', (e) => {
-          if (e.target === this.els.levelSelectBackdrop) {
-            this.hideLevelSelectModal(true);
+      if (this.els.homeResumeCard) {
+        this.els.homeResumeCard.addEventListener('click', () => {
+          if (typeof this._homeResumeHandler === 'function') {
+            this._homeResumeHandler();
           }
         });
       }
@@ -383,12 +394,203 @@
     }
 
     updateSoundButton(enabled) {
-      const btn = this.els.soundBtn;
-      if (!btn || !Icons) return;
-      btn.innerHTML = Icons.getIcon(enabled ? 'soundOn' : 'soundOff');
-      btn.classList.toggle('is-muted', !enabled);
-      btn.setAttribute('aria-pressed', String(enabled));
-      btn.setAttribute('data-tooltip', enabled ? '音效：已开启' : '音效：已静音');
+      if (!Icons) return;
+      const buttons = [this.els.soundBtn, this.els.homeSoundBtn].filter(Boolean);
+      for (const btn of buttons) {
+        btn.innerHTML = Icons.getIcon(enabled ? 'soundOn' : 'soundOff');
+        btn.classList.toggle('is-muted', !enabled);
+        btn.setAttribute('aria-pressed', String(enabled));
+        btn.setAttribute('data-tooltip', enabled ? '音乐与音效：已开启' : '音乐与音效：已静音');
+      }
+    }
+
+    showScreen(screenName) {
+      const isHome = screenName === 'home';
+      if (this.els.homeScreen) {
+        this.els.homeScreen.classList.toggle('is-hidden', !isHome);
+      }
+      if (this.els.gameScreen) {
+        this.els.gameScreen.classList.toggle('is-hidden', isHome);
+      }
+    }
+
+    /**
+     * 渲染独立主界面 / 50 关章节选关大厅（含难度切换、统计栏、一键续玩卡、5 章节 Tab 与 10 关大卡片）。
+     */
+    renderHomeLobby({
+      progress,
+      difficulties,
+      chapters,
+      levels,
+      activeChapterId,
+      photoConfig,
+      onSelectDifficulty,
+      onResume,
+      onSelectChapter,
+      onSelectLevel,
+    }) {
+      // 1. 头像贴纸
+      if (this.els.homeBrandPhoto && !this.els.homeBrandPhoto.dataset.hydrated) {
+        this.els.homeBrandPhoto.dataset.hydrated = '1';
+        if (photoConfig && photoConfig.src) {
+          const img = document.createElement('img');
+          img.className = 'brand-photo__img';
+          img.src = photoConfig.src;
+          img.alt = photoConfig.alt || '巴沙鱼头像';
+          if (photoConfig.objectPosition) img.style.objectPosition = photoConfig.objectPosition;
+          img.onerror = () => {
+            this.els.homeBrandPhoto.innerHTML = Icons ? Icons.getIcon('fishPlaceholder') : '';
+          };
+          this.els.homeBrandPhoto.appendChild(img);
+        } else if (Icons) {
+          this.els.homeBrandPhoto.innerHTML = Icons.getIcon('fishPlaceholder');
+        }
+      }
+
+      // 2. 难度切换条
+      if (this.els.homeDiffSwitcher && Array.isArray(difficulties)) {
+        this.els.homeDiffSwitcher.innerHTML = '';
+        for (const diff of difficulties) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'lobby-diff-btn';
+          if (diff.id === progress.difficultyId) btn.classList.add('is-active');
+          btn.textContent = diff.label;
+          btn.setAttribute('role', 'tab');
+          btn.setAttribute('aria-selected', String(diff.id === progress.difficultyId));
+          btn.addEventListener('click', () => {
+            if (typeof onSelectDifficulty === 'function') onSelectDifficulty(diff.id);
+          });
+          this.els.homeDiffSwitcher.appendChild(btn);
+        }
+      }
+
+      // 3. 进度统计条
+      if (this.els.homeStatCleared) {
+        this.els.homeStatCleared.textContent = `已通关 ${progress.clearedCount}/${progress.totalLevels}`;
+      }
+      if (this.els.homeStatStars) {
+        this.els.homeStatStars.textContent = `★ ${progress.totalStars}/${progress.maxStars}`;
+      }
+      if (this.els.homeStatBest) {
+        this.els.homeStatBest.textContent = `最高分 ${progress.bestScore}`;
+      }
+
+      // 4. 一键续玩卡片
+      this._homeResumeHandler = onResume || null;
+      if (this.els.homeResumeCard) {
+        const saved = progress.savedSession;
+        if (saved) {
+          this.els.homeResumeCard.classList.remove('is-hidden');
+          if (this.els.homeResumeDetail) {
+            const extra = saved.isNextLevelStart
+              ? `第 ${saved.level} 关 · ${saved.levelName}（待开启）· 得分 ${saved.score}`
+              : `第 ${saved.level} 关 · ${saved.levelName} · 得分 ${saved.score} · 剩 ${saved.remainingPairs} 对`;
+            this.els.homeResumeDetail.textContent = extra;
+          }
+        } else {
+          this.els.homeResumeCard.classList.add('is-hidden');
+        }
+      }
+
+      // 5. 5 大主题章节 Tab
+      const chapterList = Array.isArray(chapters) ? chapters : [];
+      const levelList = Array.isArray(levels) ? levels : [];
+      const unlockedLevel = Math.max(1, Number(progress.unlockedLevel) || 1);
+      const clearedSet = new Set(Array.isArray(progress.clearedLevels) ? progress.clearedLevels : []);
+      const starMap = progress.levelStars || {};
+      const activeCh = chapterList.find((c) => c.id === activeChapterId) || chapterList[0];
+
+      if (this.els.homeChapterTabs) {
+        this.els.homeChapterTabs.innerHTML = '';
+        for (const ch of chapterList) {
+          const tab = document.createElement('button');
+          tab.type = 'button';
+          tab.className = 'lobby-chapter-tab';
+          if (activeCh && ch.id === activeCh.id) tab.classList.add('is-active');
+          const chLocked = unlockedLevel < ch.range[0];
+          if (chLocked) tab.classList.add('is-locked');
+          tab.setAttribute('role', 'tab');
+          tab.setAttribute('aria-selected', String(Boolean(activeCh && ch.id === activeCh.id)));
+          tab.innerHTML =
+            `<span class="lobby-chapter-tab__num">${ch.label}</span>` +
+            `<span class="lobby-chapter-tab__name">${ch.title}</span>`;
+          tab.addEventListener('click', () => {
+            if (typeof onSelectChapter === 'function') onSelectChapter(ch.id);
+          });
+          this.els.homeChapterTabs.appendChild(tab);
+        }
+      }
+
+      // 6. 当前章节说明 & 星数
+      const chapterLevels = activeCh
+        ? levelList.filter((lv) => lv.chapterId === activeCh.id)
+        : levelList.slice(0, 10);
+      let chStars = 0;
+      for (const lv of chapterLevels) {
+        chStars += Number(starMap[String(lv.level)] || 0);
+      }
+      if (this.els.homeChapterDesc && activeCh) {
+        this.els.homeChapterDesc.textContent = `${activeCh.label} · ${activeCh.title}：${activeCh.subtitle}`;
+      }
+      if (this.els.homeChapterStars) {
+        this.els.homeChapterStars.textContent = `★ ${chStars}/${chapterLevels.length * 3}`;
+      }
+
+      // 7. 10 关大网格卡片
+      if (this.els.homeLevelGrid) {
+        this.els.homeLevelGrid.innerHTML = '';
+        const frag = document.createDocumentFragment();
+        for (const item of chapterLevels) {
+          const lv = item.level;
+          const isUnlocked = lv <= unlockedLevel;
+          const isCleared = clearedSet.has(lv);
+          const isLatest = lv === unlockedLevel && !isCleared;
+          const earnedStars = Number(starMap[String(lv)] || 0);
+
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'lobby-level-card';
+          if (isUnlocked) card.classList.add('lobby-level-card--unlocked');
+          else card.classList.add('lobby-level-card--locked');
+          if (isCleared) card.classList.add('lobby-level-card--cleared');
+          if (isLatest) card.classList.add('lobby-level-card--latest');
+          card.setAttribute('role', 'listitem');
+
+          const numStr = String(lv).padStart(2, '0');
+          const tagsHtml = (item.tags || [])
+            .slice(0, 2)
+            .map((t) => `<span class="lobby-tag lobby-tag--${t === '回血' ? 'heal' : t === '冲刺' ? 'sprint' : t === '终章' ? 'finale' : 'shift'}">${t}</span>`)
+            .join('');
+          const starsHtml = isUnlocked
+            ? `<div class="lobby-level-card__stars" aria-label="${earnedStars} 星">${[1, 2, 3]
+                .map((n) => `<span class="lobby-star ${n <= earnedStars ? 'is-filled' : ''}">★</span>`)
+                .join('')}</div>`
+            : `<div class="lobby-level-card__lock">🔒 未解锁</div>`;
+
+          card.innerHTML =
+            `<div class="lobby-level-card__head">` +
+              `<span class="lobby-level-card__num">${numStr}</span>` +
+              `<span class="lobby-level-card__tags">${tagsHtml}</span>` +
+            `</div>` +
+            `<div class="lobby-level-card__name">${item.name}</div>` +
+            `<div class="lobby-level-card__shape">${item.shapeName}</div>` +
+            starsHtml;
+
+          card.addEventListener('click', () => {
+            if (!isUnlocked) {
+              card.classList.remove('level-card--shake');
+              void card.offsetWidth;
+              card.classList.add('level-card--shake');
+              this.showToast(`先通关第 ${Math.max(1, lv - 1)} 关解锁哦`, 2000);
+              return;
+            }
+            if (typeof onSelectLevel === 'function') onSelectLevel(lv, item);
+          });
+          frag.appendChild(card);
+        }
+        this.els.homeLevelGrid.appendChild(frag);
+      }
     }
 
     updateState(snapshot) {
@@ -425,10 +627,10 @@
         this.els.shiftToggleBtn.setAttribute(
           'data-tooltip',
           snapshot.isAutoShift
-            ? '平移模式：第10关起已自动开启'
+            ? '平移模式：第11关起已自动开启'
             : snapshot.shiftModeEnabled
               ? '平移模式：开（第3关起生效）'
-              : '平移模式：关（第10关起自动开启）'
+              : '平移模式：关（第11关起自动开启）'
         );
       }
 
@@ -551,10 +753,10 @@
     }
 
     /**
-     * 过关弹窗：展示星级、得分/用时/时间奖励、巴沙鱼趣味评语，以及「下一关：N 种图案 / M 秒」预览。
+     * 过关弹窗：按剩余时间比例展示 1~3 星、巴沙鱼趣味评语与返回主页/下一关；第 50 关展示全通关荣誉结算。
      */
-    showLevelClearModal(info, { onNextLevel, onReplayLevel }) {
-      const stars = info.remainingSeconds >= 90 ? 3 : info.remainingSeconds >= 40 ? 2 : 1;
+    showLevelClearModal(info, { onNextLevel, onGoHome, onReplayLevel }) {
+      const stars = Math.max(1, Math.min(3, Number(info.stars) || 1));
       const starsHtml = Icons
         ? `<div class="modal-stars" aria-label="评级 ${stars} 星">` +
             [1, 2, 3]
@@ -563,13 +765,37 @@
           `</div>`
         : '';
 
+      if (info.isAllClearedFinale) {
+        const trophyHtml = Icons
+          ? `<div class="modal-emblem">${Icons.getIcon('trophy')}</div>${starsHtml}`
+          : starsHtml;
+        this._showModal({
+          visualHtml: trophyHtml,
+          title: '🏆 巴沙鱼全通关荣誉结算！',
+          subtitle: `恭喜称霸${info.difficultyLabel}难度全部 50 关！已解锁全图鉴自由重玩`,
+          nextPreviewText: `本难度累计收集 ★ ${info.totalStars}/${info.maxStars} · 已通关 ${info.clearedCount}/${info.totalLevels} 关`,
+          stats: [
+            { label: '最终总分', value: `${info.score}` },
+            { label: `${info.difficultyLabel}最高`, value: `${info.highScore}` },
+            { label: '本关星级', value: `${stars} 星` },
+            { label: '剩余时间奖励', value: `+${info.timeBonus}` },
+          ],
+          primaryText: '返回主界面',
+          onPrimary: onGoHome,
+          secondaryText: '重玩第 50 关',
+          onSecondary: onReplayLevel,
+        });
+        return;
+      }
+
       const nextP = info.nextLevelParams;
       let nextPreviewText = '';
       if (nextP) {
         const shapeNote = nextP.shapeName ? `${nextP.shapeName} · ` : '';
-        const shiftNote = nextP.autoShift && info.level < 10 ? ' · 自动开启方块平移' : '';
+        const shiftNote = nextP.autoShift && info.level < 11 ? ' · 开启方块平移' : '';
         const recoveryNote = nextP.isRecovery ? ' · 巴沙鱼回血局' : '';
-        nextPreviewText = `下一关：${shapeNote}${nextP.iconKinds} 种图案 / ${nextP.timeSeconds} 秒${shiftNote}${recoveryNote}`;
+        const sprintNote = nextP.isSprint ? ' · 紧凑冲刺局' : '';
+        nextPreviewText = `下一关：第 ${nextP.level} 关 ${shapeNote}${nextP.iconKinds} 种图案 / ${nextP.timeSeconds} 秒${shiftNote}${recoveryNote}${sprintNote}`;
       }
 
       const commentary = this._buildBashayuCommentary(info);
@@ -587,12 +813,12 @@
         ],
         primaryText: '下一关',
         onPrimary: onNextLevel,
-        secondaryText: '重玩本关',
-        onSecondary: onReplayLevel,
+        secondaryText: '返回主页',
+        onSecondary: onGoHome,
       });
     }
 
-    showGameOverModal(info, { onRestartLevel }) {
+    showGameOverModal(info, { onRestartLevel, onGoHome }) {
       const clockHtml = Icons
         ? `<div class="modal-emblem modal-emblem--danger">${Icons.getIcon('clock')}</div>`
         : '';
@@ -606,10 +832,10 @@
           { label: '本局得分', value: `${info.score}` },
           { label: '历史最高', value: `${info.highScore}` },
         ],
-        primaryText: '重新开始本关',
+        primaryText: '重试本关',
         onPrimary: onRestartLevel,
-        secondaryText: null,
-        onSecondary: null,
+        secondaryText: '返回主页',
+        onSecondary: onGoHome,
       });
     }
 
@@ -694,98 +920,6 @@
     hideModal() {
       if (this.els.modalBackdrop) {
         this.els.modalBackdrop.classList.remove('is-visible');
-      }
-    }
-
-    /**
-     * 打开选关浮层弹窗（展示第 1 ~ max(15, unlockedLevel) 关，支持已解锁自由选关与未解锁提示）。
-     */
-    showLevelSelectModal(progress, boardShapes, { onSelectLevel, onClose } = {}) {
-      const backdrop = this.els.levelSelectBackdrop;
-      const grid = this.els.levelSelectGrid;
-      if (!backdrop || !grid) return;
-
-      const unlockedLevel = Math.max(1, Number(progress.unlockedLevel) || 1);
-      const currentLevel = Math.max(1, Number(progress.currentLevel) || 1);
-      const clearedSet = new Set(Array.isArray(progress.clearedLevels) ? progress.clearedLevels : []);
-      const shapes = Array.isArray(boardShapes) ? boardShapes : [];
-      const totalToShow = Math.max(15, unlockedLevel);
-
-      if (this.els.levelSelectSubtitle) {
-        this.els.levelSelectSubtitle.textContent =
-          `${progress.difficultyLabel}难度 · 已解锁至第 ${unlockedLevel} 关（最高分 ${progress.bestScore}）`;
-      }
-
-      this._levelSelectCloseCallback = typeof onClose === 'function' ? onClose : null;
-      grid.innerHTML = '';
-
-      const frag = document.createDocumentFragment();
-      for (let lv = 1; lv <= totalToShow; lv++) {
-        const shape = shapes.length > 0 ? shapes[(lv - 1) % shapes.length] : null;
-        const shapeName = shape ? shape.name : '经典棋盘';
-        const isUnlocked = lv <= unlockedLevel;
-        const isCleared = clearedSet.has(lv);
-        const isCurrent = lv === currentLevel;
-
-        const card = document.createElement('button');
-        card.type = 'button';
-        card.className = 'level-card';
-        if (isUnlocked) card.classList.add('level-card--unlocked');
-        else card.classList.add('level-card--locked');
-        if (isCleared) card.classList.add('level-card--cleared');
-        if (isCurrent) card.classList.add('level-card--current');
-        card.setAttribute('role', 'listitem');
-        card.setAttribute('aria-label', `第 ${lv} 关 ${shapeName}${isUnlocked ? (isCleared ? ' 已通关' : ' 已解锁') : ' 未解锁'}`);
-
-        const badgeText = !isUnlocked
-          ? '🔒 未解锁'
-          : isCleared
-            ? '已通关'
-            : isCurrent
-              ? '进行中'
-              : '可挑战';
-
-        card.innerHTML =
-          `<span class="level-card__badge">${badgeText}</span>` +
-          `<span class="level-card__num">第 ${lv} 关</span>` +
-          `<span class="level-card__shape">${shapeName}</span>`;
-
-        card.addEventListener('click', () => {
-          if (!isUnlocked) {
-            card.classList.remove('level-card--shake');
-            void card.offsetWidth;
-            card.classList.add('level-card--shake');
-            this.showToast('先通关上一关再解锁哦', 2000);
-            return;
-          }
-          this.hideLevelSelectModal(false);
-          if (typeof onSelectLevel === 'function') {
-            onSelectLevel(lv, shapeName);
-          }
-        });
-
-        frag.appendChild(card);
-      }
-
-      grid.appendChild(frag);
-      backdrop.classList.add('is-visible');
-    }
-
-    isLevelSelectOpen() {
-      return Boolean(
-        this.els.levelSelectBackdrop &&
-        this.els.levelSelectBackdrop.classList.contains('is-visible')
-      );
-    }
-
-    hideLevelSelectModal(invokeCloseCallback = false) {
-      if (this.els.levelSelectBackdrop) {
-        this.els.levelSelectBackdrop.classList.remove('is-visible');
-      }
-      const cb = this._levelSelectCloseCallback;
-      this._levelSelectCloseCallback = null;
-      if (invokeCloseCallback && typeof cb === 'function') {
-        cb();
       }
     }
   }

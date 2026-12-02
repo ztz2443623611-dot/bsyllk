@@ -25,6 +25,8 @@
     getDifficultyScoring,
     getHighScoreStorageKey,
     getProfileStorageKey,
+    getLevelDefinition,
+    calculateStarRating,
     isRecoveryLevel,
     getLevelBoardShape,
     getLevelParams,
@@ -68,6 +70,7 @@
       this.highScore = initialProfile.bestScore;
       this.unlockedLevel = initialProfile.unlockedLevel;
       this.clearedLevels = initialProfile.clearedLevels;
+      this.levelStars = initialProfile.levelStars;
 
       this.shiftModeEnabled = this._loadBool(
         config.storage.shiftKey,
@@ -95,6 +98,7 @@
       // 狂热连击（Fever）状态
       this.feverTimeLeft = 0;
       this.feverTriggersThisLevel = 0;
+      this._emit('onFeverChange', false);
 
       // 巴沙鱼专属：本关幸运图案 & 回血局状态
       this.luckyIconId = null;
@@ -180,16 +184,18 @@
     }
 
     /**
-     * 读取指定难度的长期档案（最高分、最高解锁关、已通关列表），自动兼容旧版 bestScore_* 并兜底防异常。
+     * 读取指定难度的长期档案（最高分、最高解锁关、已通关列表、每关最高星级），兼容旧版数据并兜底防异常。
      */
     _loadProfile(difficultyId) {
       const diffId = getDifficultyConfig(difficultyId, this.config).id;
+      const totalLevels = (this.config.levels && this.config.levels.totalLevels) || 50;
       const legacyBest = this._loadHighScoreForDifficulty(diffId);
       const fallback = {
-        version: 1,
+        version: 2,
         bestScore: legacyBest,
         unlockedLevel: 1,
         clearedLevels: [],
+        levelStars: {},
       };
       if (!this.storage) return fallback;
       try {
@@ -212,15 +218,37 @@
             if (Number.isInteger(n) && n >= 1) clearedSet.add(n);
           }
         }
+        const levelStars = {};
+        if (parsed.levelStars && typeof parsed.levelStars === 'object') {
+          for (const [k, v] of Object.entries(parsed.levelStars)) {
+            const lv = Math.floor(Number(k));
+            const st = Math.floor(Number(v));
+            if (Number.isInteger(lv) && lv >= 1 && Number.isInteger(st) && st >= 1) {
+              levelStars[String(lv)] = Math.min(3, st);
+              clearedSet.add(lv);
+            }
+          }
+        }
+        // 兼容旧版 clearedLevels（无 levelStars 时补记至少 1 星）
+        for (const lv of clearedSet) {
+          if (!levelStars[String(lv)]) {
+            levelStars[String(lv)] = 1;
+          }
+        }
         const clearedLevels = Array.from(clearedSet).sort((a, b) => a - b);
-        const maxFromCleared = clearedLevels.length > 0 ? clearedLevels[clearedLevels.length - 1] + 1 : 1;
+        const maxFromCleared = clearedLevels.length > 0
+          ? Math.min(totalLevels, clearedLevels[clearedLevels.length - 1] + 1)
+          : 1;
         const rawUnlocked = Math.floor(Number(parsed.unlockedLevel));
-        const unlockedLevel = Math.max(
-          1,
-          maxFromCleared,
-          Number.isInteger(rawUnlocked) && rawUnlocked >= 1 ? rawUnlocked : 1
+        const unlockedLevel = Math.min(
+          totalLevels,
+          Math.max(
+            1,
+            maxFromCleared,
+            Number.isInteger(rawUnlocked) && rawUnlocked >= 1 ? rawUnlocked : 1
+          )
         );
-        return { version: 1, bestScore, unlockedLevel, clearedLevels };
+        return { version: 2, bestScore, unlockedLevel, clearedLevels, levelStars };
       } catch (_err) {
         return fallback;
       }
@@ -231,10 +259,11 @@
       const profileKey = getProfileStorageKey(diffId, this.config);
       const scoreKey = getHighScoreStorageKey(diffId, this.config);
       const payload = {
-        version: 1,
+        version: 2,
         bestScore: this.highScore,
         unlockedLevel: this.unlockedLevel,
         clearedLevels: this.clearedLevels.slice(),
+        levelStars: { ...this.levelStars },
       };
       this._saveStorage(scoreKey, this.highScore);
       try {
@@ -249,17 +278,26 @@
       this.highScore = profile.bestScore;
       this.unlockedLevel = profile.unlockedLevel;
       this.clearedLevels = profile.clearedLevels;
+      this.levelStars = profile.levelStars;
+    }
+
+    _getSessionKey(difficultyId = this.difficultyId) {
+      const base = (this.config.storage && this.config.storage.sessionKey) || 'llk_session_v1';
+      const diffId = getDifficultyConfig(difficultyId, this.config).id;
+      return `${base}_${diffId}`;
     }
 
     /**
-     * 静默保存当前进行中对局到 localStorage（供页面刷新/重新打开时无感续玩）。
+     * 静默保存当前进行中对局到 localStorage（按难度独立保存，同时兼容旧通用键）。
      */
     saveSession({ isNextLevelStart = false, nextLevel = null } = {}) {
       if (!this.storage) return false;
-      const sessionKey = (this.config.storage && this.config.storage.sessionKey) || 'llk_session_v1';
+      const diffSessionKey = this._getSessionKey(this.difficultyId);
+      const legacyKey = (this.config.storage && this.config.storage.sessionKey) || 'llk_session_v1';
       try {
+        let payload = null;
         if (isNextLevelStart) {
-          const payload = {
+          payload = {
             version: 1,
             difficulty: this.difficultyId,
             level: Math.max(1, Number(nextLevel) || this.level + 1),
@@ -267,67 +305,156 @@
             isNextLevelStart: true,
             savedAt: this.nowFn(),
           };
-          this.storage.setItem(sessionKey, JSON.stringify(payload));
-          return true;
-        }
-        if (this.state !== 'playing' && this.state !== 'paused') return false;
-        if (!Array.isArray(this.grid) || this.grid.length !== this.rows + 2) return false;
-        if (Board.countRemaining(this.grid) <= 0 || this.timeLeft <= 0) return false;
+        } else {
+          if (this.state !== 'playing' && this.state !== 'paused') return false;
+          if (!Array.isArray(this.grid) || this.grid.length !== this.rows + 2) return false;
+          if (Board.countRemaining(this.grid) <= 0 || this.timeLeft <= 0) return false;
 
-        const payload = {
-          version: 1,
-          difficulty: this.difficultyId,
-          level: this.level,
-          score: Math.max(0, Math.floor(this.score)),
-          levelStartScore: Math.max(0, Math.floor(this.levelStartScore)),
-          remainingTime: Number(this.timeLeft.toFixed(2)),
-          elapsedSeconds: Number(this.elapsedSeconds.toFixed(2)),
-          items: {
-            hint: Math.max(0, Math.floor(this.items.hint)),
-            shuffle: Math.max(0, Math.floor(this.items.shuffle)),
-            bomb: Math.max(0, Math.floor(this.items.bomb)),
-          },
-          grid: this.grid.map((row) => row.slice()),
-          luckyIconId: this.luckyIconId,
-          maxComboChainThisLevel: this.maxComboChainThisLevel,
-          feverTriggersThisLevel: this.feverTriggersThisLevel,
-          luckyHitsThisLevel: this.luckyHitsThisLevel,
-          isNextLevelStart: false,
-          savedAt: this.nowFn(),
-        };
-        this.storage.setItem(sessionKey, JSON.stringify(payload));
+          payload = {
+            version: 1,
+            difficulty: this.difficultyId,
+            level: this.level,
+            score: Math.max(0, Math.floor(this.score)),
+            levelStartScore: Math.max(0, Math.floor(this.levelStartScore)),
+            remainingTime: Number(this.timeLeft.toFixed(2)),
+            elapsedSeconds: Number(this.elapsedSeconds.toFixed(2)),
+            items: {
+              hint: Math.max(0, Math.floor(this.items.hint)),
+              shuffle: Math.max(0, Math.floor(this.items.shuffle)),
+              bomb: Math.max(0, Math.floor(this.items.bomb)),
+            },
+            grid: this.grid.map((row) => row.slice()),
+            luckyIconId: this.luckyIconId,
+            maxComboChainThisLevel: this.maxComboChainThisLevel,
+            feverTriggersThisLevel: this.feverTriggersThisLevel,
+            luckyHitsThisLevel: this.luckyHitsThisLevel,
+            isNextLevelStart: false,
+            savedAt: this.nowFn(),
+          };
+        }
+        const json = JSON.stringify(payload);
+        this.storage.setItem(diffSessionKey, json);
+        this.storage.setItem(legacyKey, json);
         return true;
       } catch (_err) {
         return false;
       }
     }
 
-    _clearSession() {
+    _clearSession(difficultyId = this.difficultyId) {
       if (!this.storage) return;
-      const sessionKey = (this.config.storage && this.config.storage.sessionKey) || 'llk_session_v1';
+      const diffSessionKey = this._getSessionKey(difficultyId);
+      const legacyKey = (this.config.storage && this.config.storage.sessionKey) || 'llk_session_v1';
       try {
         if (typeof this.storage.removeItem === 'function') {
-          this.storage.removeItem(sessionKey);
+          this.storage.removeItem(diffSessionKey);
+          const rawLegacy = this.storage.getItem(legacyKey);
+          if (rawLegacy) {
+            try {
+              const parsed = JSON.parse(rawLegacy);
+              if (!parsed || parsed.difficulty === difficultyId) {
+                this.storage.removeItem(legacyKey);
+              }
+            } catch (_e) {
+              this.storage.removeItem(legacyKey);
+            }
+          }
         } else {
-          this.storage.setItem(sessionKey, '');
+          this.storage.setItem(diffSessionKey, '');
+          this.storage.setItem(legacyKey, '');
         }
       } catch (_err) {
         // 忽略异常
       }
     }
 
+    _readRawSession(targetDifficultyId = null) {
+      if (!this.storage) return null;
+      const legacyKey = (this.config.storage && this.config.storage.sessionKey) || 'llk_session_v1';
+      try {
+        if (targetDifficultyId) {
+          const rawDiff = this.storage.getItem(this._getSessionKey(targetDifficultyId));
+          if (rawDiff) return JSON.parse(rawDiff);
+          const rawLegacy = this.storage.getItem(legacyKey);
+          if (rawLegacy) {
+            const parsed = JSON.parse(rawLegacy);
+            if (parsed && parsed.difficulty === targetDifficultyId) return parsed;
+          }
+          return null;
+        }
+        const rawLegacy = this.storage.getItem(legacyKey);
+        if (rawLegacy) return JSON.parse(rawLegacy);
+        const rawCurr = this.storage.getItem(this._getSessionKey(this.difficultyId));
+        return rawCurr ? JSON.parse(rawCurr) : null;
+      } catch (_err) {
+        return null;
+      }
+    }
+
     /**
-     * 尝试从 localStorage 无感恢复上次未完成的对局（严格校验版本、网格、偶数性与图标合法性，异常时兜底走新局）。
+     * 读取指定难度是否存在可续玩的残局摘要（供主界面大厅展示「继续上次进度」快捷卡片）。
      */
-    tryRestoreSession() {
+    getSavedSessionSummary(difficultyId = this.difficultyId) {
+      const diffId = getDifficultyConfig(difficultyId, this.config).id;
+      const saved = this._readRawSession(diffId);
+      if (!saved || typeof saved !== 'object' || saved.version !== 1 || saved.difficulty !== diffId) {
+        return null;
+      }
+      const lv = Math.floor(Number(saved.level));
+      const score = Math.floor(Number(saved.score));
+      if (!Number.isInteger(lv) || lv < 1 || !Number.isFinite(score) || score < 0) {
+        return null;
+      }
+      const def = getLevelDefinition(lv, this.config);
+      if (saved.isNextLevelStart === true) {
+        return {
+          difficultyId: diffId,
+          level: lv,
+          levelName: def ? def.name : `第 ${lv} 关`,
+          shapeName: def ? def.shapeName : '',
+          score,
+          remainingPairs: null,
+          remainingTime: null,
+          isNextLevelStart: true,
+        };
+      }
+      if (
+        !Array.isArray(saved.grid) ||
+        saved.grid.length !== this.rows + 2 ||
+        !Number.isFinite(Number(saved.remainingTime)) ||
+        Number(saved.remainingTime) <= 0
+      ) {
+        return null;
+      }
+      let remTiles = 0;
+      for (let r = 1; r <= this.rows; r++) {
+        if (!Array.isArray(saved.grid[r]) || saved.grid[r].length !== this.cols + 2) return null;
+        for (let c = 1; c <= this.cols; c++) {
+          if (saved.grid[r][c] !== null) remTiles++;
+        }
+      }
+      if (remTiles <= 0 || remTiles % 2 !== 0) return null;
+      return {
+        difficultyId: diffId,
+        level: lv,
+        levelName: def ? def.name : `第 ${lv} 关`,
+        shapeName: def ? def.shapeName : '',
+        score,
+        remainingPairs: remTiles / 2,
+        remainingTime: Math.ceil(Number(saved.remainingTime)),
+        isNextLevelStart: false,
+      };
+    }
+
+    /**
+     * 尝试从 localStorage 无感恢复上次未完成的对局（支持按难度恢复，异常时兜底走新局）。
+     */
+    tryRestoreSession(targetDifficultyId = null) {
       if (!this.storage || !Array.isArray(this.iconEntries) || this.iconEntries.length === 0) {
         return false;
       }
-      const sessionKey = (this.config.storage && this.config.storage.sessionKey) || 'llk_session_v1';
       try {
-        const raw = this.storage.getItem(sessionKey);
-        if (!raw) return false;
-        const saved = JSON.parse(raw);
+        const saved = this._readRawSession(targetDifficultyId);
         if (!saved || typeof saved !== 'object' || saved.version !== 1) return false;
 
         const diffMap = this.config.difficulties || GAME_CONFIG.difficulties;
@@ -338,18 +465,20 @@
         if (!Number.isInteger(savedLevel) || savedLevel < 1) return false;
         if (!Number.isFinite(savedScore) || savedScore < 0) return false;
 
+        const totalLevels = (this.config.levels && this.config.levels.totalLevels) || 50;
+
         // 情况 A：上次恰好停在过关结算界面，直接续上新的一关并保留累计总分
         if (saved.isNextLevelStart === true) {
           this.difficultyId = saved.difficulty;
           this._saveStorage(this.config.storage.difficultyKey, this.difficultyId);
           this._syncProfileForCurrentDifficulty();
           if (savedLevel > this.unlockedLevel) {
-            this.unlockedLevel = savedLevel;
+            this.unlockedLevel = Math.min(totalLevels, savedLevel);
             this._saveProfile();
           }
           this.score = savedScore;
           this.levelStartScore = savedScore;
-          this.autoShiftNotified = savedLevel > (this.config.levels.autoShiftStartLevel || 10);
+          this.autoShiftNotified = savedLevel > (this.config.levels.autoShiftStartLevel || 11);
           this.startLevel(savedLevel, { preserveScore: true, skipMilestoneToast: true });
           this._emit('onToast', `已自动续上：第 ${this.level} 关 · 得分 ${this.score}`);
           return true;
@@ -425,7 +554,7 @@
         this._saveStorage(this.config.storage.difficultyKey, this.difficultyId);
         this._syncProfileForCurrentDifficulty();
         if (savedLevel > this.unlockedLevel) {
-          this.unlockedLevel = savedLevel;
+          this.unlockedLevel = Math.min(totalLevels, savedLevel);
           this._saveProfile();
         }
 
@@ -437,7 +566,7 @@
         this.currentIconKinds = params.iconKinds;
         this.levelInitialTime = params.timeSeconds;
         this.isRecoveryLevel = Boolean(params.isRecovery);
-        this.autoShiftNotified = savedLevel >= (this.config.levels.autoShiftStartLevel || 10);
+        this.autoShiftNotified = savedLevel >= (this.config.levels.autoShiftStartLevel || 11);
 
         this.score = savedScore;
         const savedStartScore = Math.floor(Number(saved.levelStartScore));
@@ -476,6 +605,7 @@
         this.comboCount = 0;
         this.lastMatchTime = 0;
         this.feverTimeLeft = 0;
+        this._emit('onFeverChange', false);
 
         this.items = { hint: hintCnt, shuffle: shuffleCnt, bomb: bombCnt };
         this.shiftDirection = getLevelShiftDirection(
@@ -495,31 +625,77 @@
         this._startTimer();
         return true;
       } catch (_err) {
-        this._clearSession();
+        this._clearSession(targetDifficultyId || this.difficultyId);
         return false;
       }
     }
 
     /**
-     * 获取当前难度的长期解锁与通关进度（供选关面板展示）。
+     * 获取当前难度的长期解锁、星级与残局进度（供主界面大厅与选关展示）。
      */
     getProgress(difficultyId = this.difficultyId) {
       const diff = getDifficultyConfig(difficultyId, this.config);
+      const totalLevels = (this.config.levels && this.config.levels.totalLevels) || 50;
       const profile = diff.id === this.difficultyId
         ? {
             bestScore: this.highScore,
             unlockedLevel: this.unlockedLevel,
             clearedLevels: this.clearedLevels.slice(),
+            levelStars: { ...this.levelStars },
           }
         : this._loadProfile(diff.id);
+
+      let totalStars = 0;
+      for (const lv of profile.clearedLevels) {
+        if (lv <= totalLevels) {
+          totalStars += Number(profile.levelStars[String(lv)] || 1);
+        }
+      }
+      const clearedCount = profile.clearedLevels.filter((lv) => lv >= 1 && lv <= totalLevels).length;
+
       return {
         difficultyId: diff.id,
         difficultyLabel: diff.label,
         currentLevel: this.level,
+        totalLevels,
+        maxStars: totalLevels * 3,
         bestScore: profile.bestScore,
         unlockedLevel: profile.unlockedLevel,
         clearedLevels: profile.clearedLevels,
+        clearedCount,
+        levelStars: profile.levelStars,
+        totalStars,
+        savedSession: this.getSavedSessionSummary(diff.id),
       };
+    }
+
+    /**
+     * 仅切换大厅当前预览/选中的难度（不立刻开局计时）。
+     */
+    selectDifficultyOnly(difficultyId) {
+      const diff = getDifficultyConfig(difficultyId, this.config);
+      this.difficultyId = diff.id;
+      this._saveStorage(this.config.storage.difficultyKey, this.difficultyId);
+      this._syncProfileForCurrentDifficulty();
+      this._emitState();
+      return this.getProgress(this.difficultyId);
+    }
+
+    /**
+     * 从游戏内返回主界面大厅：立即暂停计时、静默保存残局并退出狂热态。
+     */
+    pauseForLobby() {
+      this._stopTimer();
+      this._clearHint();
+      if (this.feverTimeLeft > 0) {
+        this.feverTimeLeft = 0;
+        this._emit('onFeverChange', false);
+      }
+      if (this.state === 'playing' || this.state === 'paused') {
+        this.saveSession();
+      }
+      this.state = 'idle';
+      this._emitState();
     }
 
     /**
@@ -528,12 +704,13 @@
     selectLevel(targetLevel) {
       const lv = Math.floor(Number(targetLevel) || 1);
       if (lv < 1 || lv > this.unlockedLevel) {
-        this._emit('onToast', '先通关上一关再解锁哦');
+        const needLv = Math.max(1, lv - 1);
+        this._emit('onToast', `先通关第 ${needLv} 关解锁哦`);
         return false;
       }
       this.score = 0;
       this.levelStartScore = 0;
-      this.autoShiftNotified = lv > (this.config.levels.autoShiftStartLevel || 10);
+      this.autoShiftNotified = lv > (this.config.levels.autoShiftStartLevel || 11);
       this.startLevel(lv, { preserveScore: false });
       return true;
     }
@@ -549,7 +726,7 @@
     _getMilestoneToast(params) {
       const lv = params.level;
       const shapeName = params.shapeName || '';
-      const autoStart = this.config.levels.autoShiftStartLevel || 10;
+      const autoStart = this.config.levels.autoShiftStartLevel || 11;
 
       if (lv === 1) {
         return '🐟 巴沙鱼开局祝福：连连看大冒险启动，5 连击可触发狂热！';
@@ -560,7 +737,7 @@
       if (lv === autoStart) {
         if (!this.autoShiftNotified) {
           this.autoShiftNotified = true;
-          return `🐟 第 ${lv} 关 · ${shapeName}：自动开启方块平移模式，巴沙鱼大师试炼！`;
+          return `🐟 第 ${lv} 关 · ${shapeName}：自动开启方块平移模式，第 2 章甜心工坊开启！`;
         }
         return null;
       }
@@ -577,21 +754,27 @@
       if (lv === 15) {
         return `🐟 第 15 关 · ${shapeName}：本尊驾到，消一对多加 1 秒！`;
       }
+      if (lv === 50) {
+        return `🏆 第 50 关 · 巴沙鱼终极冠军：压轴回血决战，消一对多加 1 秒！`;
+      }
       if (lv >= 20 && lv % 10 === 0) {
         return `🐟 第 ${lv} 关 · ${shapeName}：巴沙鱼殿堂级玩家，回血局消一对多加 1 秒！`;
       }
       if (params.isRecovery) {
         return `🐟 第 ${lv} 关 · ${shapeName}：巴沙鱼回血局激活，消一对额外 +1 秒！`;
       }
+      if (params.isSprint) {
+        return `⚡ 第 ${lv} 关 · ${shapeName}：紧凑冲刺局，快节奏连击冲高分！`;
+      }
       return null;
     }
 
     /**
-     * 注入统一图案库并启动游戏（传入 restoreSession: true 时优先尝试无感读档续玩）。
+     * 注入统一图案库并按需启动游戏（autoStart: false 时仅初始化档案供主界面大厅展示）。
      */
     setIconLibrary(
       iconEntries,
-      { difficultyId = null, rows = null, cols = null, restoreSession = false } = {}
+      { difficultyId = null, rows = null, cols = null, restoreSession = false, autoStart = true } = {}
     ) {
       this.iconEntries = Array.isArray(iconEntries) ? iconEntries : [];
       if (rows) this.rows = rows;
@@ -601,6 +784,11 @@
         this._saveStorage(this.config.storage.difficultyKey, this.difficultyId);
       }
       this._syncProfileForCurrentDifficulty();
+      if (!autoStart) {
+        this.state = 'idle';
+        this._emitState();
+        return;
+      }
       if (restoreSession && !difficultyId && this.tryRestoreSession()) {
         return;
       }
@@ -679,6 +867,7 @@
 
       this.feverTimeLeft = 0;
       this.feverTriggersThisLevel = 0;
+      this._emit('onFeverChange', false);
 
       this.items = getDifficultyItems(this.difficultyId, this.config);
 
@@ -824,6 +1013,7 @@
           this.feverTimeLeft = feverCfg.durationSec;
           this.feverTriggersThisLevel += 1;
           feverJustTriggered = true;
+          this._emit('onFeverChange', true);
         }
       }
       const isFeverActive = this.feverTimeLeft > 0;
@@ -944,34 +1134,53 @@
 
     _handleLevelClear() {
       this._stopTimer();
-      this.feverTimeLeft = 0;
+      if (this.feverTimeLeft > 0) {
+        this.feverTimeLeft = 0;
+        this._emit('onFeverChange', false);
+      }
       this.state = 'cleared';
+      const totalLevels = (this.config.levels && this.config.levels.totalLevels) || 50;
       const diffScoring = getDifficultyScoring(this.difficultyId, this.config);
       const remainSec = Math.max(0, Math.floor(this.timeLeft));
       const timeBonus = remainSec * diffScoring.clearTimeBonusPerSec;
       this.score += timeBonus;
 
+      // 星级评定：剩余时间 >= 50% 得 3 星、>= 25% 得 2 星、通关即得 1 星，仅保留历史最高星
+      const stars = calculateStarRating(this.timeLeft, this.levelInitialTime);
+      const prevStars = Number(this.levelStars[String(this.level)] || 0);
+      if (stars > prevStars) {
+        this.levelStars = { ...this.levelStars, [String(this.level)]: stars };
+      }
+
       // 更新分难度长期档案：已通关列表、最高解锁关卡与历史最高分
       if (!this.clearedLevels.includes(this.level)) {
         this.clearedLevels = this.clearedLevels.concat(this.level).sort((a, b) => a - b);
       }
-      this.unlockedLevel = Math.max(this.unlockedLevel, this.level + 1);
+      const isAllClearedFinale = this.level >= totalLevels;
+      this.unlockedLevel = Math.min(totalLevels, Math.max(this.unlockedLevel, this.level + 1));
       if (this.score > this.highScore) {
         this.highScore = this.score;
       }
       this._saveProfile();
-      this.saveSession({ isNextLevelStart: true, nextLevel: this.level + 1 });
+      if (isAllClearedFinale) {
+        this._clearSession();
+      } else {
+        this.saveSession({ isNextLevelStart: true, nextLevel: this.level + 1 });
+      }
 
-      const nextLevelParams = getLevelParams(
-        this.difficultyId,
-        this.level + 1,
-        this.iconEntries.length,
-        this.config
-      );
+      const nextLevelParams = isAllClearedFinale
+        ? null
+        : getLevelParams(
+            this.difficultyId,
+            this.level + 1,
+            this.iconEntries.length,
+            this.config
+          );
 
       const remainingRatio = this.levelInitialTime > 0
         ? this.timeLeft / this.levelInitialTime
         : 0;
+      const progress = this.getProgress(this.difficultyId);
 
       this._emit('onSound', 'clear');
       this._emitState();
@@ -986,6 +1195,12 @@
         remainingSeconds: remainSec,
         initialSeconds: this.levelInitialTime,
         remainingRatio,
+        stars,
+        totalStars: progress.totalStars,
+        maxStars: progress.maxStars,
+        clearedCount: progress.clearedCount,
+        totalLevels,
+        isAllClearedFinale,
         maxComboChain: this.maxComboChainThisLevel,
         feverCount: this.feverTriggersThisLevel,
         luckyHits: this.luckyHitsThisLevel,
@@ -998,7 +1213,10 @@
 
     _handleTimeOut() {
       this._stopTimer();
-      this.feverTimeLeft = 0;
+      if (this.feverTimeLeft > 0) {
+        this.feverTimeLeft = 0;
+        this._emit('onFeverChange', false);
+      }
       this.timeLeft = 0;
       this.state = 'failed';
       this.selected = null;
@@ -1152,6 +1370,7 @@
       }
 
       if (feverJustEnded) {
+        this._emit('onFeverChange', false);
         this._emitState();
       }
       this._emit('onTimerTick', this.getSnapshot());
@@ -1186,6 +1405,7 @@
         isRecoveryLevel: this.isRecoveryLevel,
         unlockedLevel: this.unlockedLevel,
         clearedLevels: this.clearedLevels.slice(),
+        levelStars: { ...this.levelStars },
       };
     }
 

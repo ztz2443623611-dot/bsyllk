@@ -127,11 +127,11 @@ test('优先角色（库洛米、美乐蒂）每关必出、每种图案均为�
   assert.ok(uniqueCombos.size >= 3, '不同局次抽取的图案组合应具备随机性');
 });
 
-test('第 10 关起自动开启方块平移模式', () => {
+test('第 2 章（第 11 关）起自动开启方块平移模式', () => {
   assert.equal(getLevelShiftDirection(1, false), null);
-  assert.equal(getLevelShiftDirection(9, false), null);
-  assert.equal(getLevelShiftDirection(10, false), 'left');
-  assert.equal(getLevelShiftDirection(11, false), 'down');
-  assert.equal(getLevelShiftDirection(12, false), 'right');
-  assert.equal(getLevelShiftDirection(13, false), 'up');
+  assert.equal(getLevelShiftDirection(10, false), null);
+  assert.equal(getLevelShiftDirection(11, false), 'left');
+  assert.equal(getLevelShiftDirection(12, false), 'down');
+  assert.equal(getLevelShiftDirection(13, false), 'right');
+  assert.equal(getLevelShiftDirection(14, false), 'up');
 });

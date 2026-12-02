@@ -169,6 +169,13 @@
       <path d="M26.8 19.6 C26.2 24.4 22.2 28.2 17.2 28.2 C11.9 28.2 7.6 23.9 7.6 18.6 C7.6 13.3 11.9 9 17.2 9 C19.8 9 22.1 10 23.8 11.6 L21.4 13.8 L29.4 15.2 L28.2 7.4 L26 9.4 C23.8 7.3 20.6 6 17.2 6 C10.2 6 4.6 11.6 4.6 18.6 C4.6 25.6 10.2 31.2 17.2 31.2 C23.8 31.2 29.2 26.2 29.8 19.8 C29.9 18.4 27 18.2 26.8 19.6 Z" fill="#FFFDF7" stroke="#5C3A21" stroke-width="2.1" stroke-linejoin="round"/>
     </svg>`,
 
+    // 返回主界面大厅（顶部圆形按键用：奶油白圆润小屋）
+    home: `<svg class="svg-icon svg-icon--round" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+      <path d="M6.2 17.6 L18 7.8 L29.8 17.6" stroke="#5C3A21" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M10.2 16.4 V27.4 C10.2 28.4 11 29.2 12 29.2 H24 C25 29.2 25.8 28.4 25.8 27.4 V16.4 L18 10 L10.2 16.4 Z" fill="#FFFDF7" stroke="#5C3A21" stroke-width="2.3" stroke-linejoin="round"/>
+      <rect x="15.2" y="20.6" width="5.6" height="8.6" rx="2.2" fill="#FAD2B8" stroke="#5C3A21" stroke-width="2"/>
+    </svg>`,
+
     // 平移模式（顶部圆形按键用：奶油白粗双向平移箭头）
     shift: `<svg class="svg-icon svg-icon--round" viewBox="0 0 36 36" fill="none" aria-hidden="true">
       <path d="M8 12.2 H21.5 V8.6 L29.4 14.2 L21.5 19.8 V16.2 H8 C6.8 16.2 6.8 12.2 8 12.2 Z" fill="#FFFDF7" stroke="#5C3A21" stroke-width="2.2" stroke-linejoin="round"/>

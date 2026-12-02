@@ -1,11 +1,15 @@
 /**
- * 游戏入口模块：串联统一图案库、三档难度配置、渲染器、合成音效、界面与核心状态机。
+ * 游戏入口模块：串联独立主界面大厅（50 关 / 5 章节）、游戏内舞台、
+ * 三档难度配置、合成音效 + 本地 BGM、渲染器与核心状态机。
  */
 (function () {
   const {
     GAME_CONFIG,
+    CHAPTERS,
+    LEVELS,
     getDifficultyConfig,
     getDifficultyList,
+    getChapterForLevel,
   } = window.LLK.Config;
   const IconLibrary = window.LLK.IconLibrary;
   const { SoundEngine } = window.LLK.Audio;
@@ -32,13 +36,29 @@
 
   async function bootstrap() {
     const soundInitial = loadStoredString(GAME_CONFIG.storage.soundKey, 'true') !== 'false';
-    const sound = new SoundEngine(soundInitial);
+    const bgmCfg = GAME_CONFIG.bgm || { src: './bgm.mp3', volume: 0.26, feverPlaybackRate: 1.12 };
+    const sound = new SoundEngine(soundInitial, {
+      bgmSrc: bgmCfg.src,
+      bgmVolume: bgmCfg.volume,
+      feverPlaybackRate: bgmCfg.feverPlaybackRate,
+    });
 
     const iconEntries = await IconLibrary.loadIconLibrary('./assets/icons.json');
     const loadedMap = await IconLibrary.preloadIcons(iconEntries);
     const difficultyList = getDifficultyList(GAME_CONFIG);
 
     let controller = null;
+    let currentScreen = 'home'; // 'home' | 'game'
+    let activeChapterId = 1;
+
+    // 首次任意点击/按键即按浏览器策略柔和唤醒本地循环 BGM
+    const unlockAudioOnce = () => {
+      sound.unlockAndPlayBgm();
+      window.removeEventListener('pointerdown', unlockAudioOnce, true);
+      window.removeEventListener('keydown', unlockAudioOnce, true);
+    };
+    window.addEventListener('pointerdown', unlockAudioOnce, true);
+    window.addEventListener('keydown', unlockAudioOnce, true);
 
     const renderer = new BoardRenderer({
       stageEl: document.getElementById('board-stage'),
@@ -50,18 +70,94 @@
     });
     renderer.setIconAssets(iconEntries, loadedMap);
 
+    function refreshHomeLobby(autoFocusChapter = false) {
+      if (!controller) return;
+      const progress = controller.getProgress(controller.difficultyId);
+      if (autoFocusChapter) {
+        activeChapterId = getChapterForLevel(progress.unlockedLevel);
+      }
+      ui.renderHomeLobby({
+        progress,
+        difficulties: difficultyList,
+        chapters: CHAPTERS,
+        levels: LEVELS,
+        activeChapterId,
+        photoConfig: GAME_CONFIG.photo,
+        onSelectDifficulty: (diffId) => {
+          if (!controller || diffId === controller.difficultyId) return;
+          sound.playSelect();
+          controller.selectDifficultyOnly(diffId);
+          refreshHomeLobby(true);
+        },
+        onResume: () => {
+          if (!controller) return;
+          sound.playSelect();
+          enterGameScreen();
+          if (!controller.tryRestoreSession(controller.difficultyId)) {
+            controller.selectLevel(controller.unlockedLevel);
+          }
+          requestAnimationFrame(() => renderer.updateLayout());
+        },
+        onSelectChapter: (chId) => {
+          sound.playSelect();
+          activeChapterId = chId;
+          refreshHomeLobby(false);
+        },
+        onSelectLevel: (lv, levelDef) => {
+          if (!controller) return;
+          sound.playSelect();
+          enterGameScreen();
+          if (controller.selectLevel(lv)) {
+            requestAnimationFrame(() => renderer.updateLayout());
+            if (levelDef && lv !== 1 && lv !== 5 && lv !== 11 && lv !== 15 && lv !== 50 && !levelDef.isRecovery && !levelDef.isSprint) {
+              ui.showToast(`第 ${lv} 关 · ${levelDef.name}（${levelDef.shapeName}）`, 1800);
+            }
+          }
+        },
+      });
+    }
+
+    function enterHomeScreen({ saveCurrent = true } = {}) {
+      ui.hideModal();
+      if (saveCurrent && controller) {
+        controller.pauseForLobby();
+      }
+      sound.setFeverMode(false);
+      currentScreen = 'home';
+      ui.showScreen('home');
+      refreshHomeLobby(true);
+    }
+
+    function enterGameScreen() {
+      currentScreen = 'game';
+      ui.showScreen('game');
+      requestAnimationFrame(() => {
+        renderer.updateLayout();
+        ui._syncDifficultySlider(true);
+      });
+    }
+
     const ui = new GameUI({
       onToggleSound: () => {
         const next = !sound.isEnabled();
         sound.setEnabled(next);
         saveStoredString(GAME_CONFIG.storage.soundKey, next);
         ui.updateSoundButton(next);
-        if (next) sound.playSelect();
+        if (next) {
+          sound.unlockAndPlayBgm();
+          sound.playSelect();
+        }
+      },
+      onGoHome: () => {
+        if (!controller || controller.isAnimating) return;
+        sound.playSelect();
+        enterHomeScreen({ saveCurrent: true });
       },
       onToggleShiftMode: () => {
         if (!controller) return;
-        if (controller.level >= GAME_CONFIG.levels.autoShiftStartLevel) {
-          ui.showToast('第 10 关起已自动启用方块平移模式', GAME_CONFIG.animation.toastDurationMs);
+        const autoStart = GAME_CONFIG.levels.autoShiftStartLevel || 11;
+        if (controller.level >= autoStart) {
+          ui.showToast(`第 ${autoStart} 关起已自动启用方块平移模式`, GAME_CONFIG.animation.toastDurationMs);
           return;
         }
         const next = !controller.shiftModeEnabled;
@@ -69,7 +165,7 @@
         ui.showToast(
           next
             ? '已开启方块平移模式（第 3 关起提前生效）'
-            : '已关闭手动平移模式（第 10 关起仍会自动开启）',
+            : `已关闭手动平移模式（第 ${autoStart} 关起仍会自动开启）`,
           GAME_CONFIG.animation.toastDurationMs
         );
       },
@@ -91,30 +187,8 @@
       onTogglePause: () => {
         if (controller) controller.togglePause();
       },
-      onOpenLevelSelect: () => {
-        if (!controller || controller.isAnimating) return;
-        const wasPlaying = controller.state === 'playing';
-        if (wasPlaying) {
-          controller._stopTimer();
-        }
-        ui.showLevelSelectModal(controller.getProgress(), GAME_CONFIG.boardShapes, {
-          onSelectLevel: (lv, shapeName) => {
-            ui.hideModal();
-            if (controller.selectLevel(lv)) {
-              sound.playSelect();
-              ui.showToast(`已进入第 ${lv} 关 · ${shapeName}`, 1800);
-            }
-          },
-          onClose: () => {
-            if (wasPlaying && controller.state === 'playing') {
-              controller._startTimer();
-            }
-          },
-        });
-      },
       onRequestDifficulty: (targetDiffId) => {
         if (!controller || targetDiffId === controller.difficultyId) return;
-        ui.hideLevelSelectModal(false);
         const targetDiff = getDifficultyConfig(targetDiffId, GAME_CONFIG);
         const wasPlaying = controller.state === 'playing';
         if (wasPlaying) {
@@ -174,6 +248,9 @@
         onCombo: ({ comboChain, bonus, isFever }) => {
           ui.showCombo(comboChain, bonus, GAME_CONFIG.animation.comboDisplayMs, { isFever });
         },
+        onFeverChange: (isFever) => {
+          sound.setFeverMode(isFever);
+        },
         onLuckyMatch: ({ a, b, bonus }) => {
           renderer.spawnFloatingText(a, b, `🐟 巴沙鱼暴击 +${bonus}`);
         },
@@ -192,12 +269,14 @@
         onLevelClear: (info) => {
           ui.showLevelClearModal(info, {
             onNextLevel: () => controller.nextLevel(),
+            onGoHome: () => enterHomeScreen({ saveCurrent: false }),
             onReplayLevel: () => controller.restartLevel(),
           });
         },
         onGameOver: (info) => {
           ui.showGameOverModal(info, {
             onRestartLevel: () => controller.restartLevel(),
+            onGoHome: () => enterHomeScreen({ saveCurrent: false }),
           });
         },
         onSound: (ev) => {
@@ -222,15 +301,10 @@
       },
     });
 
-    // 快捷键支持（Esc 关闭选关面板、空格暂停、H 提示、R 重排）
+    // 快捷键支持（仅在游戏界面生效：空格暂停、H 提示、R 重排）
     window.addEventListener('keydown', (e) => {
       if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
-      if (e.code === 'Escape' && ui.isLevelSelectOpen()) {
-        e.preventDefault();
-        ui.hideLevelSelectModal(true);
-        return;
-      }
-      if (ui.isLevelSelectOpen()) return;
+      if (currentScreen !== 'game') return;
       if (e.code === 'Space') {
         e.preventDefault();
         controller.togglePause();
@@ -241,13 +315,23 @@
       }
     });
 
-    // 页面隐藏或关闭前静默补充保存一次当前精确倒计时与棋盘进度
+    // 页面切后台 / 锁屏时自动暂停 BGM 并静默保存精确残局；回前台自动恢复 BGM
     const flushSession = () => {
-      if (controller) controller.saveSession();
+      if (controller && currentScreen === 'game') {
+        controller.saveSession();
+      }
     };
-    window.addEventListener('pagehide', flushSession);
+    window.addEventListener('pagehide', () => {
+      flushSession();
+      sound.handleVisibilityChange(true);
+    });
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') flushSession();
+      if (document.hidden) {
+        flushSession();
+        sound.handleVisibilityChange(true);
+      } else {
+        sound.handleVisibilityChange(false);
+      }
     });
 
     ui.renderPhoto(GAME_CONFIG.photo);
@@ -255,19 +339,29 @@
     ui.renderDifficultySwitcher(difficultyList, controller.difficultyId);
     ui.updateSoundButton(sound.isEnabled());
 
+    // 启动初始化档案，默认展示独立主界面大厅（不强制直接跳进残局，通过大厅顶部快捷卡一键续玩）
     controller.setIconLibrary(iconEntries, {
       rows: GAME_CONFIG.board.defaultRows,
       cols: GAME_CONFIG.board.defaultCols,
-      restoreSession: true,
+      autoStart: false,
     });
+    enterHomeScreen({ saveCurrent: false });
 
-    // 确保字体与图片到位后重新测算棋盘尺寸，最大化填充剩余空间
-    requestAnimationFrame(() => renderer.updateLayout());
     if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(() => renderer.updateLayout()).catch(() => {});
+      document.fonts.ready.then(() => {
+        if (currentScreen === 'game') renderer.updateLayout();
+      }).catch(() => {});
     }
 
-    window.__LLK_APP__ = { controller, renderer, ui, sound, iconEntries };
+    window.__LLK_APP__ = {
+      controller,
+      renderer,
+      ui,
+      sound,
+      iconEntries,
+      enterHomeScreen,
+      enterGameScreen,
+    };
   }
 
   if (document.readyState === 'loading') {

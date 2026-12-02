@@ -12,10 +12,109 @@
   }
 })(typeof globalThis !== 'undefined' ? globalThis : window, function () {
   class SoundEngine {
-    constructor(enabled = true) {
+    constructor(enabled = true, { bgmSrc = './bgm.mp3', bgmVolume = 0.26, feverPlaybackRate = 1.12 } = {}) {
       this.enabled = Boolean(enabled);
       this.ctx = null;
       this.masterGain = null;
+
+      // 本地背景音乐（BGM）控制
+      this.bgmSrc = bgmSrc;
+      this.bgmVolume = typeof bgmVolume === 'number' ? Math.max(0, Math.min(1, bgmVolume)) : 0.26;
+      this.feverPlaybackRate = typeof feverPlaybackRate === 'number' ? feverPlaybackRate : 1.12;
+      this.bgm = null;
+      this.bgmUnlocked = false;
+      this.bgmPausedByVisibility = false;
+      this.isFever = false;
+    }
+
+    _ensureBgm() {
+      if (this.bgm || typeof window === 'undefined' || typeof window.Audio !== 'function') {
+        return this.bgm;
+      }
+      try {
+        const audio = new window.Audio(this.bgmSrc);
+        audio.loop = true;
+        audio.preload = 'auto';
+        audio.volume = this.bgmVolume;
+        this._applyPreservesPitch(audio);
+        this.bgm = audio;
+      } catch (_err) {
+        this.bgm = null;
+      }
+      return this.bgm;
+    }
+
+    _applyPreservesPitch(audio) {
+      if (!audio) return;
+      try {
+        if ('preservesPitch' in audio) audio.preservesPitch = true;
+        if ('mozPreservesPitch' in audio) audio.mozPreservesPitch = true;
+        if ('webkitPreservesPitch' in audio) audio.webkitPreservesPitch = true;
+      } catch (_err) {
+        // 浏览器不支持时静默忽略
+      }
+    }
+
+    /**
+     * 在用户首次点击/交互时调用，遵循浏览器自动播放策略柔和唤醒循环 BGM。
+     */
+    unlockAndPlayBgm() {
+      this.bgmUnlocked = true;
+      const audio = this._ensureBgm();
+      if (!audio || !this.enabled) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      try {
+        audio.volume = this.bgmVolume;
+        this._applyBgmRate();
+        if (audio.paused) {
+          const p = audio.play();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        }
+      } catch (_err) {
+        // 忽略播放策略异常
+      }
+    }
+
+    _applyBgmRate() {
+      if (!this.bgm) return;
+      try {
+        this._applyPreservesPitch(this.bgm);
+        this.bgm.playbackRate = this.isFever ? this.feverPlaybackRate : 1.0;
+      } catch (_err) {
+        // 忽略不支持变速的浏览器
+      }
+    }
+
+    setFeverMode(active) {
+      const next = Boolean(active);
+      if (this.isFever === next) return;
+      this.isFever = next;
+      this._applyBgmRate();
+    }
+
+    handleVisibilityChange(isHidden) {
+      const audio = this.bgm;
+      if (!audio) return;
+      if (isHidden) {
+        if (!audio.paused) {
+          this.bgmPausedByVisibility = true;
+          try {
+            audio.pause();
+          } catch (_err) {
+            // 忽略
+          }
+        }
+      } else if (this.bgmPausedByVisibility || (this.bgmUnlocked && this.enabled)) {
+        this.bgmPausedByVisibility = false;
+        if (this.enabled && this.bgmUnlocked) {
+          try {
+            const p = audio.play();
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+          } catch (_err) {
+            // 忽略
+          }
+        }
+      }
     }
 
     ensureContext() {
@@ -38,6 +137,17 @@
 
     setEnabled(val) {
       this.enabled = Boolean(val);
+      if (!this.enabled) {
+        if (this.bgm) {
+          try {
+            this.bgm.pause();
+          } catch (_err) {
+            // 忽略
+          }
+        }
+      } else if (this.bgmUnlocked) {
+        this.unlockAndPlayBgm();
+      }
     }
 
     isEnabled() {
