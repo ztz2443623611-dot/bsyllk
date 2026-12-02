@@ -736,6 +736,8 @@
     storage: {
       highScoreKey: 'llk_high_score_v1',
       highScoreKeyPrefix: 'bestScore_', // 分难度最高分：bestScore_easy / bestScore_normal / bestScore_hard
+      profileKeyPrefix: 'llk_profile_v1_', // 分难度档案：bestScore / unlockedLevel / clearedLevels
+      sessionKey: 'llk_session_v1', // 当前进行中对局自动存档（无感续玩）
       difficultyKey: 'llk_difficulty_v1',
       soundKey: 'llk_sound_enabled_v1',
       shiftKey: 'llk_shift_mode_v1',
@@ -811,6 +813,15 @@
   function getHighScoreStorageKey(difficultyId, config = GAME_CONFIG) {
     const diff = getDifficultyConfig(difficultyId, config);
     const prefix = (config.storage && config.storage.highScoreKeyPrefix) || 'bestScore_';
+    return `${prefix}${diff.id}`;
+  }
+
+  /**
+   * 获取指定难度对应的本地长期档案存储键名（含 bestScore / unlockedLevel / clearedLevels）。
+   */
+  function getProfileStorageKey(difficultyId, config = GAME_CONFIG) {
+    const diff = getDifficultyConfig(difficultyId, config);
+    const prefix = (config.storage && config.storage.profileKeyPrefix) || 'llk_profile_v1_';
     return `${prefix}${diff.id}`;
   }
 
@@ -934,6 +945,7 @@
     getDifficultyItems,
     getDifficultyScoring,
     getHighScoreStorageKey,
+    getProfileStorageKey,
     isRecoveryLevel,
     parseBoardMask,
     getLevelBoardShape,

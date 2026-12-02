@@ -52,6 +52,7 @@
         brandTagline: document.getElementById('brand-tagline'),
 
         levelBadge: document.getElementById('level-badge'),
+        bestLevelBadge: document.getElementById('best-level-badge'),
         remainBadge: document.getElementById('remain-badge'),
         kindsBadge: document.getElementById('kinds-badge'),
         shiftBadge: document.getElementById('shift-badge'),
@@ -92,10 +93,16 @@
         modalStats: document.getElementById('modal-stats'),
         modalPrimaryBtn: document.getElementById('modal-btn-primary'),
         modalSecondaryBtn: document.getElementById('modal-btn-secondary'),
+
+        levelSelectBackdrop: document.getElementById('level-select-backdrop'),
+        levelSelectSubtitle: document.getElementById('level-select-subtitle'),
+        levelSelectGrid: document.getElementById('level-select-grid'),
+        levelSelectCloseBtn: document.getElementById('level-select-close'),
       };
 
       this._modalPrimaryAction = null;
       this._modalSecondaryAction = null;
+      this._levelSelectCloseCallback = null;
       this._diffButtons = [];
       this._diffSlider = null;
 
@@ -150,6 +157,21 @@
       bind(this.els.bombBtn, 'onBomb');
       bind(this.els.pauseBtn, 'onTogglePause');
       bind(this.els.resumeBtn, 'onTogglePause');
+      bind(this.els.levelBadge, 'onOpenLevelSelect');
+      bind(this.els.bestLevelBadge, 'onOpenLevelSelect');
+
+      if (this.els.levelSelectCloseBtn) {
+        this.els.levelSelectCloseBtn.addEventListener('click', () => {
+          this.hideLevelSelectModal(true);
+        });
+      }
+      if (this.els.levelSelectBackdrop) {
+        this.els.levelSelectBackdrop.addEventListener('click', (e) => {
+          if (e.target === this.els.levelSelectBackdrop) {
+            this.hideLevelSelectModal(true);
+          }
+        });
+      }
 
       if (this.els.modalPrimaryBtn) {
         this.els.modalPrimaryBtn.addEventListener('click', () => {
@@ -374,7 +396,11 @@
 
       if (this.els.levelBadge) {
         const shapeSuffix = snapshot.shapeName ? ` · ${snapshot.shapeName}` : '';
-        this.els.levelBadge.textContent = `第 ${snapshot.level} 关${shapeSuffix}`;
+        this.els.levelBadge.textContent = `第 ${snapshot.level} 关${shapeSuffix} ▾`;
+      }
+      if (this.els.bestLevelBadge) {
+        const unlocked = Math.max(1, Number(snapshot.unlockedLevel) || 1);
+        this.els.bestLevelBadge.textContent = `最高第 ${unlocked} 关`;
       }
       if (this.els.remainBadge) {
         this.els.remainBadge.textContent = `剩余 ${snapshot.remainingPairs} 对`;
@@ -668,6 +694,98 @@
     hideModal() {
       if (this.els.modalBackdrop) {
         this.els.modalBackdrop.classList.remove('is-visible');
+      }
+    }
+
+    /**
+     * 打开选关浮层弹窗（展示第 1 ~ max(15, unlockedLevel) 关，支持已解锁自由选关与未解锁提示）。
+     */
+    showLevelSelectModal(progress, boardShapes, { onSelectLevel, onClose } = {}) {
+      const backdrop = this.els.levelSelectBackdrop;
+      const grid = this.els.levelSelectGrid;
+      if (!backdrop || !grid) return;
+
+      const unlockedLevel = Math.max(1, Number(progress.unlockedLevel) || 1);
+      const currentLevel = Math.max(1, Number(progress.currentLevel) || 1);
+      const clearedSet = new Set(Array.isArray(progress.clearedLevels) ? progress.clearedLevels : []);
+      const shapes = Array.isArray(boardShapes) ? boardShapes : [];
+      const totalToShow = Math.max(15, unlockedLevel);
+
+      if (this.els.levelSelectSubtitle) {
+        this.els.levelSelectSubtitle.textContent =
+          `${progress.difficultyLabel}难度 · 已解锁至第 ${unlockedLevel} 关（最高分 ${progress.bestScore}）`;
+      }
+
+      this._levelSelectCloseCallback = typeof onClose === 'function' ? onClose : null;
+      grid.innerHTML = '';
+
+      const frag = document.createDocumentFragment();
+      for (let lv = 1; lv <= totalToShow; lv++) {
+        const shape = shapes.length > 0 ? shapes[(lv - 1) % shapes.length] : null;
+        const shapeName = shape ? shape.name : '经典棋盘';
+        const isUnlocked = lv <= unlockedLevel;
+        const isCleared = clearedSet.has(lv);
+        const isCurrent = lv === currentLevel;
+
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'level-card';
+        if (isUnlocked) card.classList.add('level-card--unlocked');
+        else card.classList.add('level-card--locked');
+        if (isCleared) card.classList.add('level-card--cleared');
+        if (isCurrent) card.classList.add('level-card--current');
+        card.setAttribute('role', 'listitem');
+        card.setAttribute('aria-label', `第 ${lv} 关 ${shapeName}${isUnlocked ? (isCleared ? ' 已通关' : ' 已解锁') : ' 未解锁'}`);
+
+        const badgeText = !isUnlocked
+          ? '🔒 未解锁'
+          : isCleared
+            ? '已通关'
+            : isCurrent
+              ? '进行中'
+              : '可挑战';
+
+        card.innerHTML =
+          `<span class="level-card__badge">${badgeText}</span>` +
+          `<span class="level-card__num">第 ${lv} 关</span>` +
+          `<span class="level-card__shape">${shapeName}</span>`;
+
+        card.addEventListener('click', () => {
+          if (!isUnlocked) {
+            card.classList.remove('level-card--shake');
+            void card.offsetWidth;
+            card.classList.add('level-card--shake');
+            this.showToast('先通关上一关再解锁哦', 2000);
+            return;
+          }
+          this.hideLevelSelectModal(false);
+          if (typeof onSelectLevel === 'function') {
+            onSelectLevel(lv, shapeName);
+          }
+        });
+
+        frag.appendChild(card);
+      }
+
+      grid.appendChild(frag);
+      backdrop.classList.add('is-visible');
+    }
+
+    isLevelSelectOpen() {
+      return Boolean(
+        this.els.levelSelectBackdrop &&
+        this.els.levelSelectBackdrop.classList.contains('is-visible')
+      );
+    }
+
+    hideLevelSelectModal(invokeCloseCallback = false) {
+      if (this.els.levelSelectBackdrop) {
+        this.els.levelSelectBackdrop.classList.remove('is-visible');
+      }
+      const cb = this._levelSelectCloseCallback;
+      this._levelSelectCloseCallback = null;
+      if (invokeCloseCallback && typeof cb === 'function') {
+        cb();
       }
     }
   }

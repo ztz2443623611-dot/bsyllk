@@ -24,6 +24,7 @@
     getDifficultyItems,
     getDifficultyScoring,
     getHighScoreStorageKey,
+    getProfileStorageKey,
     isRecoveryLevel,
     getLevelBoardShape,
     getLevelParams,
@@ -63,7 +64,10 @@
       this.currentShape = null;
       this.score = 0;
       this.levelStartScore = 0;
-      this.highScore = this._loadHighScoreForDifficulty(this.difficultyId);
+      const initialProfile = this._loadProfile(this.difficultyId);
+      this.highScore = initialProfile.bestScore;
+      this.unlockedLevel = initialProfile.unlockedLevel;
+      this.clearedLevels = initialProfile.clearedLevels;
 
       this.shiftModeEnabled = this._loadBool(
         config.storage.shiftKey,
@@ -175,6 +179,365 @@
       return this._loadNumber(key, 0);
     }
 
+    /**
+     * 读取指定难度的长期档案（最高分、最高解锁关、已通关列表），自动兼容旧版 bestScore_* 并兜底防异常。
+     */
+    _loadProfile(difficultyId) {
+      const diffId = getDifficultyConfig(difficultyId, this.config).id;
+      const legacyBest = this._loadHighScoreForDifficulty(diffId);
+      const fallback = {
+        version: 1,
+        bestScore: legacyBest,
+        unlockedLevel: 1,
+        clearedLevels: [],
+      };
+      if (!this.storage) return fallback;
+      try {
+        const key = getProfileStorageKey(diffId, this.config);
+        const raw = this.storage.getItem(key);
+        if (!raw) return fallback;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return fallback;
+
+        const bestScore = Math.max(
+          legacyBest,
+          Number.isFinite(Number(parsed.bestScore)) && Number(parsed.bestScore) >= 0
+            ? Math.floor(Number(parsed.bestScore))
+            : 0
+        );
+        const clearedSet = new Set();
+        if (Array.isArray(parsed.clearedLevels)) {
+          for (const lv of parsed.clearedLevels) {
+            const n = Math.floor(Number(lv));
+            if (Number.isInteger(n) && n >= 1) clearedSet.add(n);
+          }
+        }
+        const clearedLevels = Array.from(clearedSet).sort((a, b) => a - b);
+        const maxFromCleared = clearedLevels.length > 0 ? clearedLevels[clearedLevels.length - 1] + 1 : 1;
+        const rawUnlocked = Math.floor(Number(parsed.unlockedLevel));
+        const unlockedLevel = Math.max(
+          1,
+          maxFromCleared,
+          Number.isInteger(rawUnlocked) && rawUnlocked >= 1 ? rawUnlocked : 1
+        );
+        return { version: 1, bestScore, unlockedLevel, clearedLevels };
+      } catch (_err) {
+        return fallback;
+      }
+    }
+
+    _saveProfile(difficultyId = this.difficultyId) {
+      const diffId = getDifficultyConfig(difficultyId, this.config).id;
+      const profileKey = getProfileStorageKey(diffId, this.config);
+      const scoreKey = getHighScoreStorageKey(diffId, this.config);
+      const payload = {
+        version: 1,
+        bestScore: this.highScore,
+        unlockedLevel: this.unlockedLevel,
+        clearedLevels: this.clearedLevels.slice(),
+      };
+      this._saveStorage(scoreKey, this.highScore);
+      try {
+        this._saveStorage(profileKey, JSON.stringify(payload));
+      } catch (_err) {
+        // 忽略序列化异常
+      }
+    }
+
+    _syncProfileForCurrentDifficulty() {
+      const profile = this._loadProfile(this.difficultyId);
+      this.highScore = profile.bestScore;
+      this.unlockedLevel = profile.unlockedLevel;
+      this.clearedLevels = profile.clearedLevels;
+    }
+
+    /**
+     * 静默保存当前进行中对局到 localStorage（供页面刷新/重新打开时无感续玩）。
+     */
+    saveSession({ isNextLevelStart = false, nextLevel = null } = {}) {
+      if (!this.storage) return false;
+      const sessionKey = (this.config.storage && this.config.storage.sessionKey) || 'llk_session_v1';
+      try {
+        if (isNextLevelStart) {
+          const payload = {
+            version: 1,
+            difficulty: this.difficultyId,
+            level: Math.max(1, Number(nextLevel) || this.level + 1),
+            score: Math.max(0, Math.floor(this.score)),
+            isNextLevelStart: true,
+            savedAt: this.nowFn(),
+          };
+          this.storage.setItem(sessionKey, JSON.stringify(payload));
+          return true;
+        }
+        if (this.state !== 'playing' && this.state !== 'paused') return false;
+        if (!Array.isArray(this.grid) || this.grid.length !== this.rows + 2) return false;
+        if (Board.countRemaining(this.grid) <= 0 || this.timeLeft <= 0) return false;
+
+        const payload = {
+          version: 1,
+          difficulty: this.difficultyId,
+          level: this.level,
+          score: Math.max(0, Math.floor(this.score)),
+          levelStartScore: Math.max(0, Math.floor(this.levelStartScore)),
+          remainingTime: Number(this.timeLeft.toFixed(2)),
+          elapsedSeconds: Number(this.elapsedSeconds.toFixed(2)),
+          items: {
+            hint: Math.max(0, Math.floor(this.items.hint)),
+            shuffle: Math.max(0, Math.floor(this.items.shuffle)),
+            bomb: Math.max(0, Math.floor(this.items.bomb)),
+          },
+          grid: this.grid.map((row) => row.slice()),
+          luckyIconId: this.luckyIconId,
+          maxComboChainThisLevel: this.maxComboChainThisLevel,
+          feverTriggersThisLevel: this.feverTriggersThisLevel,
+          luckyHitsThisLevel: this.luckyHitsThisLevel,
+          isNextLevelStart: false,
+          savedAt: this.nowFn(),
+        };
+        this.storage.setItem(sessionKey, JSON.stringify(payload));
+        return true;
+      } catch (_err) {
+        return false;
+      }
+    }
+
+    _clearSession() {
+      if (!this.storage) return;
+      const sessionKey = (this.config.storage && this.config.storage.sessionKey) || 'llk_session_v1';
+      try {
+        if (typeof this.storage.removeItem === 'function') {
+          this.storage.removeItem(sessionKey);
+        } else {
+          this.storage.setItem(sessionKey, '');
+        }
+      } catch (_err) {
+        // 忽略异常
+      }
+    }
+
+    /**
+     * 尝试从 localStorage 无感恢复上次未完成的对局（严格校验版本、网格、偶数性与图标合法性，异常时兜底走新局）。
+     */
+    tryRestoreSession() {
+      if (!this.storage || !Array.isArray(this.iconEntries) || this.iconEntries.length === 0) {
+        return false;
+      }
+      const sessionKey = (this.config.storage && this.config.storage.sessionKey) || 'llk_session_v1';
+      try {
+        const raw = this.storage.getItem(sessionKey);
+        if (!raw) return false;
+        const saved = JSON.parse(raw);
+        if (!saved || typeof saved !== 'object' || saved.version !== 1) return false;
+
+        const diffMap = this.config.difficulties || GAME_CONFIG.difficulties;
+        if (!saved.difficulty || !diffMap[saved.difficulty]) return false;
+
+        const savedLevel = Math.floor(Number(saved.level));
+        const savedScore = Math.floor(Number(saved.score));
+        if (!Number.isInteger(savedLevel) || savedLevel < 1) return false;
+        if (!Number.isFinite(savedScore) || savedScore < 0) return false;
+
+        // 情况 A：上次恰好停在过关结算界面，直接续上新的一关并保留累计总分
+        if (saved.isNextLevelStart === true) {
+          this.difficultyId = saved.difficulty;
+          this._saveStorage(this.config.storage.difficultyKey, this.difficultyId);
+          this._syncProfileForCurrentDifficulty();
+          if (savedLevel > this.unlockedLevel) {
+            this.unlockedLevel = savedLevel;
+            this._saveProfile();
+          }
+          this.score = savedScore;
+          this.levelStartScore = savedScore;
+          this.autoShiftNotified = savedLevel > (this.config.levels.autoShiftStartLevel || 10);
+          this.startLevel(savedLevel, { preserveScore: true, skipMilestoneToast: true });
+          this._emit('onToast', `已自动续上：第 ${this.level} 关 · 得分 ${this.score}`);
+          return true;
+        }
+
+        // 情况 B：恢复进行中的完整棋盘、时间、道具与巴沙鱼幸运图案
+        const savedGrid = saved.grid;
+        if (
+          !Array.isArray(savedGrid) ||
+          savedGrid.length !== this.rows + 2 ||
+          !savedGrid.every((r) => Array.isArray(r) && r.length === this.cols + 2)
+        ) {
+          return false;
+        }
+
+        const validIconIds = new Set(this.iconEntries.map((e) => e.id));
+        const restoredGrid = [];
+        const counts = new Map();
+        let remainingCount = 0;
+
+        for (let r = 0; r < this.rows + 2; r++) {
+          const rowCopy = [];
+          for (let c = 0; c < this.cols + 2; c++) {
+            const val = savedGrid[r][c];
+            const isBorder = r === 0 || r === this.rows + 1 || c === 0 || c === this.cols + 1;
+            if (isBorder) {
+              if (val !== null) return false;
+              rowCopy.push(null);
+            } else if (val === null) {
+              rowCopy.push(null);
+            } else {
+              if (!validIconIds.has(val)) return false;
+              rowCopy.push(val);
+              remainingCount++;
+              counts.set(val, (counts.get(val) || 0) + 1);
+            }
+          }
+          restoredGrid.push(rowCopy);
+        }
+
+        if (remainingCount <= 0 || remainingCount % 2 !== 0) return false;
+        for (const cnt of counts.values()) {
+          if (cnt % 2 !== 0) return false;
+        }
+
+        const params = getLevelParams(
+          saved.difficulty,
+          savedLevel,
+          this.iconEntries.length,
+          this.config
+        );
+        const remTime = Number(saved.remainingTime);
+        if (!Number.isFinite(remTime) || remTime <= 0) return false;
+
+        const savedItems = saved.items;
+        if (!savedItems || typeof savedItems !== 'object') return false;
+        const hintCnt = Math.floor(Number(savedItems.hint));
+        const shuffleCnt = Math.floor(Number(savedItems.shuffle));
+        const bombCnt = Math.floor(Number(savedItems.bomb));
+        if (
+          !Number.isInteger(hintCnt) || hintCnt < 0 ||
+          !Number.isInteger(shuffleCnt) || shuffleCnt < 0 ||
+          !Number.isInteger(bombCnt) || bombCnt < 0
+        ) {
+          return false;
+        }
+
+        // 全部字段合法，应用恢复
+        this._stopTimer();
+        this._clearHint();
+
+        this.difficultyId = saved.difficulty;
+        this._saveStorage(this.config.storage.difficultyKey, this.difficultyId);
+        this._syncProfileForCurrentDifficulty();
+        if (savedLevel > this.unlockedLevel) {
+          this.unlockedLevel = savedLevel;
+          this._saveProfile();
+        }
+
+        this.level = savedLevel;
+        const shape = typeof getLevelBoardShape === 'function'
+          ? getLevelBoardShape(this.difficultyId, this.level, this.config)
+          : null;
+        this.currentShape = shape && shape.rows === this.rows && shape.cols === this.cols ? shape : null;
+        this.currentIconKinds = params.iconKinds;
+        this.levelInitialTime = params.timeSeconds;
+        this.isRecoveryLevel = Boolean(params.isRecovery);
+        this.autoShiftNotified = savedLevel >= (this.config.levels.autoShiftStartLevel || 10);
+
+        this.score = savedScore;
+        const savedStartScore = Math.floor(Number(saved.levelStartScore));
+        this.levelStartScore =
+          Number.isFinite(savedStartScore) && savedStartScore >= 0 && savedStartScore <= savedScore
+            ? savedStartScore
+            : savedScore;
+        if (this.score > this.highScore) {
+          this.highScore = this.score;
+          this._saveProfile();
+        }
+
+        this.grid = restoredGrid;
+        if (Board.isDeadlock(this.grid)) {
+          Board.shuffleRemaining(this.grid, {
+            maxRetries: this.config.board.maxShuffleRetries,
+            rng: this.rng,
+          });
+        }
+
+        this.luckyIconId =
+          saved.luckyIconId !== null && saved.luckyIconId !== undefined && validIconIds.has(saved.luckyIconId)
+            ? saved.luckyIconId
+            : this._pickLuckyIconId();
+        this.maxComboChainThisLevel = Math.max(0, Math.floor(Number(saved.maxComboChainThisLevel) || 0));
+        this.feverTriggersThisLevel = Math.max(0, Math.floor(Number(saved.feverTriggersThisLevel) || 0));
+        this.luckyHitsThisLevel = Math.max(0, Math.floor(Number(saved.luckyHitsThisLevel) || 0));
+
+        this.timeLeft = Math.min(this.levelInitialTime, remTime);
+        const savedElapsed = Number(saved.elapsedSeconds);
+        this.elapsedSeconds = Number.isFinite(savedElapsed) && savedElapsed >= 0 ? savedElapsed : 0;
+        this.lastWarningSec = -1;
+
+        this.selected = null;
+        this.isAnimating = false;
+        this.comboCount = 0;
+        this.lastMatchTime = 0;
+        this.feverTimeLeft = 0;
+
+        this.items = { hint: hintCnt, shuffle: shuffleCnt, bomb: bombCnt };
+        this.shiftDirection = getLevelShiftDirection(
+          this.level,
+          this.shiftModeEnabled,
+          this.config
+        );
+
+        this.state = 'playing';
+        this._emit('onBoardChange', {
+          grid: this.grid,
+          selected: null,
+          hint: null,
+        });
+        this._emitState();
+        this._emit('onToast', `已自动续上：第 ${this.level} 关 · 得分 ${this.score}`);
+        this._startTimer();
+        return true;
+      } catch (_err) {
+        this._clearSession();
+        return false;
+      }
+    }
+
+    /**
+     * 获取当前难度的长期解锁与通关进度（供选关面板展示）。
+     */
+    getProgress(difficultyId = this.difficultyId) {
+      const diff = getDifficultyConfig(difficultyId, this.config);
+      const profile = diff.id === this.difficultyId
+        ? {
+            bestScore: this.highScore,
+            unlockedLevel: this.unlockedLevel,
+            clearedLevels: this.clearedLevels.slice(),
+          }
+        : this._loadProfile(diff.id);
+      return {
+        difficultyId: diff.id,
+        difficultyLabel: diff.label,
+        currentLevel: this.level,
+        bestScore: profile.bestScore,
+        unlockedLevel: profile.unlockedLevel,
+        clearedLevels: profile.clearedLevels,
+      };
+    }
+
+    /**
+     * 选关进入已解锁的指定关卡（未解锁时弹轻量提示，不跳转）。
+     */
+    selectLevel(targetLevel) {
+      const lv = Math.floor(Number(targetLevel) || 1);
+      if (lv < 1 || lv > this.unlockedLevel) {
+        this._emit('onToast', '先通关上一关再解锁哦');
+        return false;
+      }
+      this.score = 0;
+      this.levelStartScore = 0;
+      this.autoShiftNotified = lv > (this.config.levels.autoShiftStartLevel || 10);
+      this.startLevel(lv, { preserveScore: false });
+      return true;
+    }
+
     _pickLuckyIconId() {
       const counts = Board.countByIcon(this.grid);
       const ids = Array.from(counts.keys());
@@ -224,9 +587,12 @@
     }
 
     /**
-     * 注入统一图案库并启动第 1 关。
+     * 注入统一图案库并启动游戏（传入 restoreSession: true 时优先尝试无感读档续玩）。
      */
-    setIconLibrary(iconEntries, { difficultyId = null, rows = null, cols = null } = {}) {
+    setIconLibrary(
+      iconEntries,
+      { difficultyId = null, rows = null, cols = null, restoreSession = false } = {}
+    ) {
       this.iconEntries = Array.isArray(iconEntries) ? iconEntries : [];
       if (rows) this.rows = rows;
       if (cols) this.cols = cols;
@@ -234,7 +600,10 @@
         this.difficultyId = getDifficultyConfig(difficultyId, this.config).id;
         this._saveStorage(this.config.storage.difficultyKey, this.difficultyId);
       }
-      this.highScore = this._loadHighScoreForDifficulty(this.difficultyId);
+      this._syncProfileForCurrentDifficulty();
+      if (restoreSession && !difficultyId && this.tryRestoreSession()) {
+        return;
+      }
       this.score = 0;
       this.levelStartScore = 0;
       this.autoShiftNotified = false;
@@ -242,13 +611,13 @@
     }
 
     /**
-     * 切换难度（保存偏好、加载对应难度最高分并从第 1 关重新开始）。
+     * 切换难度（保存偏好、加载对应难度最高分/解锁进度并从第 1 关重新开始）。
      */
     setDifficulty(difficultyId) {
       const diff = getDifficultyConfig(difficultyId, this.config);
       this.difficultyId = diff.id;
       this._saveStorage(this.config.storage.difficultyKey, this.difficultyId);
-      this.highScore = this._loadHighScoreForDifficulty(this.difficultyId);
+      this._syncProfileForCurrentDifficulty();
       this.score = 0;
       this.levelStartScore = 0;
       this.autoShiftNotified = false;
@@ -258,12 +627,12 @@
     /**
      * 启动指定关卡（按当前难度曲线计算图案种类、道具配额与时间，第 10 关起自动开启平移模式）。
      */
-    startLevel(levelNumber) {
+    startLevel(levelNumber, { preserveScore = false, skipMilestoneToast = false } = {}) {
       this._stopTimer();
       this._clearHint();
 
       this.level = Math.max(1, Number(levelNumber) || 1);
-      if (this.level === 1) {
+      if (this.level === 1 && !preserveScore) {
         this.score = 0;
         this.autoShiftNotified = false;
       }
@@ -326,11 +695,14 @@
         hint: this.activeHint,
       });
       this._emitState();
+      this.saveSession();
 
       // 里程碑 / 自动平移 / 巴沙鱼回血局非阻塞轻提示（2.5 秒自动消失）
-      const milestoneMsg = this._getMilestoneToast(params);
-      if (milestoneMsg) {
-        this._emit('onToast', milestoneMsg);
+      if (!skipMilestoneToast) {
+        const milestoneMsg = this._getMilestoneToast(params);
+        if (milestoneMsg) {
+          this._emit('onToast', milestoneMsg);
+        }
       }
 
       this._startTimer();
@@ -556,6 +928,7 @@
 
       this._emit('onBoardChange', { grid: this.grid, selected: null, hint: null });
       this._emitState();
+      this.saveSession();
 
       return {
         status: 'matched',
@@ -577,7 +950,17 @@
       const remainSec = Math.max(0, Math.floor(this.timeLeft));
       const timeBonus = remainSec * diffScoring.clearTimeBonusPerSec;
       this.score += timeBonus;
-      this._updateHighScore();
+
+      // 更新分难度长期档案：已通关列表、最高解锁关卡与历史最高分
+      if (!this.clearedLevels.includes(this.level)) {
+        this.clearedLevels = this.clearedLevels.concat(this.level).sort((a, b) => a - b);
+      }
+      this.unlockedLevel = Math.max(this.unlockedLevel, this.level + 1);
+      if (this.score > this.highScore) {
+        this.highScore = this.score;
+      }
+      this._saveProfile();
+      this.saveSession({ isNextLevelStart: true, nextLevel: this.level + 1 });
 
       const nextLevelParams = getLevelParams(
         this.difficultyId,
@@ -608,6 +991,7 @@
         luckyHits: this.luckyHitsThisLevel,
         timeBonus,
         highScore: this.highScore,
+        unlockedLevel: this.unlockedLevel,
         nextLevelParams,
       });
     }
@@ -619,6 +1003,7 @@
       this.state = 'failed';
       this.selected = null;
       this._clearHint();
+      this._clearSession();
       this._emit('onSound', 'gameover');
       this._emitState();
       this._emit('onGameOver', {
@@ -652,6 +1037,7 @@
       this._emit('onSound', 'hint');
       this._emit('onHintChange', hint);
       this._emitState();
+      this.saveSession();
 
       this.hintTimerId = setTimeout(() => {
         this._clearHint();
@@ -679,6 +1065,7 @@
       this._emit('onToast', '已为你重新排列方块~');
       this._emit('onBoardChange', { grid: this.grid, selected: null, hint: null });
       this._emitState();
+      this.saveSession();
       return true;
     }
 
@@ -710,8 +1097,7 @@
     _updateHighScore() {
       if (this.score > this.highScore) {
         this.highScore = this.score;
-        const key = getHighScoreStorageKey(this.difficultyId, this.config);
-        this._saveStorage(key, this.highScore);
+        this._saveProfile();
       }
     }
 
@@ -798,6 +1184,8 @@
         feverTimeLeft: this.feverTimeLeft,
         luckyIconId: this.luckyIconId,
         isRecoveryLevel: this.isRecoveryLevel,
+        unlockedLevel: this.unlockedLevel,
+        clearedLevels: this.clearedLevels.slice(),
       };
     }
 

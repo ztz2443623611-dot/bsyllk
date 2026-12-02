@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>萌趣连连看 · 巴沙鱼特定版</title>
   <link rel="stylesheet" href="styles/fonts.css" />
-  <link rel="stylesheet" href="styles/main.css?v=gameplay_v4" />
+  <link rel="stylesheet" href="styles/main.css?v=save_select_v5" />
 </head>
 <body>
   <!-- 预留装饰锚点（全屏手绘背景已自带场景装饰） -->
@@ -28,7 +28,20 @@
             <div id="brand-tagline" class="game-name-title" data-text="萌趣连连看">萌趣连连看</div>
           </div>
           <div class="status-pills" aria-label="关卡与进度状态">
-            <span id="level-badge" class="pill-badge pill-badge--gold">第 1 关</span>
+            <button
+              id="level-badge"
+              type="button"
+              class="pill-badge pill-badge--gold pill-badge--clickable"
+              aria-label="当前关卡，点击选择已解锁关卡"
+              title="点击打开选关面板"
+            >第 1 关 ▾</button>
+            <button
+              id="best-level-badge"
+              type="button"
+              class="pill-badge pill-badge--best-lv pill-badge--clickable"
+              aria-label="当前难度最高已解锁关卡，点击选关"
+              title="点击打开选关面板"
+            >最高第 1 关</button>
             <span id="remain-badge" class="pill-badge pill-badge--berry">剩余 30 对</span>
             <span id="kinds-badge" class="pill-badge pill-badge--soft">12 种图案</span>
             <span id="shift-badge" class="pill-badge pill-badge--shift is-hidden">向左平移</span>
@@ -159,19 +172,29 @@
     </div>
   </div>
 
+  <!-- 选关浮层弹窗（按当前难度展示已解锁/已通关关卡，点击直接切换） -->
+  <div id="level-select-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="level-select-title">
+    <div class="modal-card level-select-card">
+      <button id="level-select-close" type="button" class="level-select-close" aria-label="关闭选关面板">×</button>
+      <h2 id="level-select-title" class="modal-card__title level-select-title">关卡选择</h2>
+      <p id="level-select-subtitle" class="modal-card__subtitle level-select-subtitle">普通难度 · 已解锁至第 1 关</p>
+      <div id="level-select-grid" class="level-select-grid" role="list" aria-label="关卡列表"></div>
+    </div>
+  </div>
+
   <!-- 兼容双击 file:// 打开的图案库降级数据（HTTP 运行时优先读取 assets/icons.json） -->
   <script src="assets/icons-fallback.js"></script>
 
   <!-- 核心模块按依赖顺序加载 -->
-  <script src="src/config.js?v=gameplay_v4"></script>
-  <script src="src/icons.js?v=gameplay_v4"></script>
-  <script src="src/icon-library.js?v=gameplay_v4"></script>
-  <script src="src/pathfinder.js?v=gameplay_v4"></script>
-  <script src="src/board.js?v=gameplay_v4"></script>
-  <script src="src/audio.js?v=gameplay_v4"></script>
-  <script src="src/renderer.js?v=gameplay_v4"></script>
-  <script src="src/game.js?v=gameplay_v4"></script>
-  <script src="src/ui.js?v=gameplay_v4"></script>
-  <script src="src/main.js?v=gameplay_v4"></script>
+  <script src="src/config.js?v=save_select_v5"></script>
+  <script src="src/icons.js?v=save_select_v5"></script>
+  <script src="src/icon-library.js?v=save_select_v5"></script>
+  <script src="src/pathfinder.js?v=save_select_v5"></script>
+  <script src="src/board.js?v=save_select_v5"></script>
+  <script src="src/audio.js?v=save_select_v5"></script>
+  <script src="src/renderer.js?v=save_select_v5"></script>
+  <script src="src/game.js?v=save_select_v5"></script>
+  <script src="src/ui.js?v=save_select_v5"></script>
+  <script src="src/main.js?v=save_select_v5"></script>
 </body>
 </html>

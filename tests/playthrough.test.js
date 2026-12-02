@@ -337,3 +337,115 @@ test('狂热连击（5连击触发/延长时间封顶10s/1.5倍得分/+1s加时�
 
   controller.destroy();
 });
+
+test('无感本地自动存档与读档续玩、异常数据兜底、分难度解锁档案与选关面板逻辑', async () => {
+  let fakeNow = 80000;
+  const storage = makeMemoryStorage();
+  const c1 = new GameController({
+    config: GAME_CONFIG,
+    storage,
+    nowFn: () => fakeNow,
+    rng: makeRng(88888),
+  });
+
+  c1.setIconLibrary(ALL_ICONS, { difficultyId: 'normal' });
+  assert.equal(c1.unlockedLevel, 1);
+  assert.deepEqual(c1.clearedLevels, []);
+
+  // 1) 通关第 1 关：自动解锁第 2 关并记录已通关 [1]
+  let guard = 0;
+  while (c1.state === 'playing' && guard < 200) {
+    guard++;
+    const pair = Board.findHint(c1.grid);
+    fakeNow += 500;
+    await c1.handleTileClick(pair.a);
+    await c1.handleTileClick(pair.b);
+  }
+  assert.equal(c1.state, 'cleared');
+  assert.equal(c1.unlockedLevel, 2);
+  assert.deepEqual(c1.clearedLevels, [1]);
+
+  // 2) 进入第 2 关，消 3 对并使用 1 次提示，模拟中途关闭页面
+  c1.nextLevel();
+  c1.tick(15);
+  c1.useHint();
+  for (let i = 0; i < 3; i++) {
+    const pair = Board.findHint(c1.grid);
+    fakeNow += 600;
+    await c1.handleTileClick(pair.a);
+    await c1.handleTileClick(pair.b);
+  }
+  const snapBeforeClose = {
+    difficultyId: c1.difficultyId,
+    level: c1.level,
+    score: c1.score,
+    remainingPairs: c1.getSnapshot().remainingPairs,
+    items: { ...c1.items },
+    luckyIconId: c1.luckyIconId,
+    grid: c1.grid.map((r) => r.slice()),
+  };
+  c1.destroy();
+
+  // 3) 模拟重新打开页面：新建控制器并传 restoreSession: true，自动无感续玩
+  const restoreToasts = [];
+  const c2 = new GameController({
+    config: GAME_CONFIG,
+    storage,
+    nowFn: () => fakeNow + 5000,
+    rng: makeRng(11111),
+    callbacks: {
+      onToast: (m) => restoreToasts.push(m),
+    },
+  });
+  c2.setIconLibrary(ALL_ICONS, { restoreSession: true });
+
+  assert.equal(c2.difficultyId, snapBeforeClose.difficultyId);
+  assert.equal(c2.level, snapBeforeClose.level);
+  assert.equal(c2.score, snapBeforeClose.score);
+  assert.equal(c2.getSnapshot().remainingPairs, snapBeforeClose.remainingPairs);
+  assert.deepEqual(c2.items, snapBeforeClose.items);
+  assert.equal(c2.luckyIconId, snapBeforeClose.luckyIconId);
+  assert.deepEqual(c2.grid, snapBeforeClose.grid);
+  assert.equal(c2.unlockedLevel, 2);
+  assert.deepEqual(c2.clearedLevels, [1]);
+  assert.ok(restoreToasts.some((m) => m.includes('已自动续上：第 2 关')));
+
+  // 4) 选关校验：重玩已通关的第 1 关成功；点击未解锁第 3 关被拦并弹提示
+  assert.equal(c2.selectLevel(1), true);
+  assert.equal(c2.level, 1);
+  assert.equal(c2.unlockedLevel, 2);
+  assert.equal(c2.selectLevel(3), false);
+  assert.ok(restoreToasts.some((m) => m.includes('先通关上一关再解锁哦')));
+
+  // 5) 重开本关不丢解锁进度与最高分
+  const prevBest = c2.highScore;
+  c2.restartLevel();
+  assert.equal(c2.unlockedLevel, 2);
+  assert.deepEqual(c2.clearedLevels, [1]);
+  assert.equal(c2.highScore, prevBest);
+
+  // 6) 切换难度：困难难度独立档案（初始解锁第 1 关、最高分 0），切回普通难度仍保留解锁第 2 关
+  c2.setDifficulty('hard');
+  assert.equal(c2.unlockedLevel, 1);
+  assert.deepEqual(c2.clearedLevels, []);
+  assert.equal(c2.highScore, 0);
+
+  c2.setDifficulty('normal');
+  assert.equal(c2.unlockedLevel, 2);
+  assert.deepEqual(c2.clearedLevels, [1]);
+  assert.equal(c2.highScore, prevBest);
+  c2.destroy();
+
+  // 7) 异常/损坏存档兜底：绝不报错，自动走默认第 1 关新局
+  storage.setItem(GAME_CONFIG.storage.sessionKey, '{broken-json!!!');
+  const c3 = new GameController({
+    config: GAME_CONFIG,
+    storage,
+    nowFn: () => fakeNow,
+    rng: makeRng(555),
+  });
+  c3.setIconLibrary(ALL_ICONS, { restoreSession: true });
+  assert.equal(c3.state, 'playing');
+  assert.equal(c3.level, 1);
+  c3.destroy();
+});

@@ -526,6 +526,27 @@ body::after {
   color: var(--ink-brown);
 }
 
+.pill-badge--best-lv {
+  background: linear-gradient(180deg, #fff9e6 0%, #ffe7b3 100%);
+  color: var(--ink-brown);
+}
+
+.pill-badge--clickable {
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: transform var(--dur-fast) var(--ease-snappy), filter var(--dur-fast) ease;
+}
+
+.pill-badge--clickable:hover {
+  transform: translateY(-1.5px);
+  filter: brightness(1.03);
+}
+
+.pill-badge--clickable:active {
+  transform: translateY(1.5px) scale(0.97);
+}
+
 .pill-badge--berry {
   background: linear-gradient(180deg, #ffd4cf 0%, #fcb6ae 100%);
   color: var(--ink-brown);
@@ -1613,7 +1634,7 @@ body::after {
   top: 122px;
   left: 50%;
   transform: translate3d(-50%, -10px, 0);
-  z-index: 30;
+  z-index: 60;
   pointer-events: none;
   padding: 8px 20px;
   border-radius: var(--radius-pill);
@@ -1789,6 +1810,206 @@ body::after {
   display: flex;
   justify-content: center;
   gap: 12px;
+}
+
+/* ============================================================================
+ * 选关浮层弹窗（Level Select Modal）：沿用暖绘本奶油描边视觉，零影响主界面布局
+ * ============================================================================ */
+
+.level-select-card {
+  position: relative;
+  width: min(560px, 92vw);
+  max-height: 82dvh;
+  padding: 22px 20px 20px;
+  display: flex;
+  flex-direction: column;
+}
+
+.level-select-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2.2px solid var(--ink-brown);
+  background: linear-gradient(180deg, #fffdf7 0%, #fde6d4 100%);
+  color: var(--ink-brown);
+  font-family: var(--font-num);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.9), 0 2.5px 0 var(--cream-lip), 0 4px 0 var(--ink-brown);
+  transition: transform var(--dur-fast) var(--ease-snappy);
+}
+
+.level-select-close:hover {
+  transform: translateY(-1.5px);
+}
+
+.level-select-close:active {
+  transform: translateY(1.5px) scale(0.95);
+}
+
+.level-select-title {
+  margin-bottom: 4px;
+}
+
+.level-select-subtitle {
+  margin-bottom: 14px;
+}
+
+.level-select-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  overflow-y: auto;
+  padding: 4px 2px 6px;
+  max-height: 56dvh;
+  -webkit-overflow-scrolling: touch;
+}
+
+.level-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 22px 6px 10px;
+  border-radius: 15px;
+  border: 2.2px solid var(--ink-brown);
+  font-family: var(--font-sans);
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease-snappy), box-shadow var(--dur-fast) var(--ease-snappy);
+}
+
+.level-card--unlocked {
+  background: linear-gradient(180deg, #fffdf7 0%, #fff4e1 100%);
+  color: var(--ink-brown);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.92),
+    0 3px 0 var(--cream-lip),
+    0 5px 0 var(--ink-brown);
+}
+
+.level-card--unlocked:hover {
+  transform: translateY(-2px);
+}
+
+.level-card--unlocked:active {
+  transform: translateY(2px) scale(0.97);
+}
+
+.level-card--cleared {
+  background: linear-gradient(180deg, #fffdf4 0%, #fff0c2 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.92),
+    0 3px 0 #e8c36c,
+    0 5px 0 var(--ink-brown);
+}
+
+.level-card--current {
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.95),
+    0 3px 0 var(--coral-400),
+    0 5px 0 var(--ink-brown),
+    0 0 0 3px rgba(250, 150, 135, 0.55);
+}
+
+.level-card--locked {
+  background: linear-gradient(180deg, #f3ebe6 0%, #e7dcd5 100%);
+  color: #9e8a7e;
+  border-color: #a89386;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.65),
+    0 2.5px 0 #d4c4ba,
+    0 4px 0 #a89386;
+  cursor: not-allowed;
+}
+
+.level-card__badge {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  padding: 1.5px 6px;
+  border-radius: var(--radius-pill);
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.level-card--unlocked .level-card__badge {
+  background: #ffd8cf;
+  color: var(--ink-brown);
+  border: 1.2px solid var(--ink-brown);
+}
+
+.level-card--cleared .level-card__badge {
+  background: linear-gradient(180deg, #a7e8bd 0%, #7ad69c 100%);
+  color: #2f523a;
+  border: 1.2px solid #3c694a;
+}
+
+.level-card--current .level-card__badge {
+  background: linear-gradient(180deg, #ff9b8f 0%, #f17266 100%);
+  color: #fffdf7;
+  border: 1.2px solid var(--ink-brown);
+}
+
+.level-card--locked .level-card__badge {
+  background: rgba(158, 138, 126, 0.18);
+  color: #8f7c70;
+  border: 1px solid rgba(158, 138, 126, 0.35);
+}
+
+.level-card__num {
+  font-family: var(--font-num);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.level-card__shape {
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.88;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.level-card--shake {
+  animation: tileShake 260ms ease-in-out;
+}
+
+@media (max-width: 640px) {
+  .level-select-card {
+    padding: 18px 14px 16px;
+  }
+
+  .level-select-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .level-card {
+    padding: 20px 4px 8px;
+  }
+
+  .level-card__num {
+    font-size: 14px;
+  }
+
+  .level-card__shape {
+    font-size: 10.5px;
+  }
 }
 
 /* ============================================================================
@@ -2011,13 +2232,13 @@ body::after {
 
   .status-pills {
     margin-top: -5px;
-    gap: 6px;
+    gap: 4.5px;
     flex-wrap: nowrap;
   }
 
   .pill-badge {
-    padding: 3px 9px;
-    font-size: 11.5px;
+    padding: 2.5px 7px;
+    font-size: 11px;
     line-height: 1.15;
     border-width: 1.8px;
     box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.85), 0 2px 0 rgba(92, 58, 33, 0.20);
@@ -2279,9 +2500,13 @@ body::after {
     letter-spacing: 1.8px;
   }
 
+  .status-pills {
+    gap: 3.5px;
+  }
+
   .pill-badge {
-    padding: 2.5px 8px;
-    font-size: 11px;
+    padding: 2px 6px;
+    font-size: 10.5px;
   }
 
   .top-bar__controls-row {

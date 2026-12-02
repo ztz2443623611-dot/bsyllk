@@ -91,8 +91,30 @@
       onTogglePause: () => {
         if (controller) controller.togglePause();
       },
+      onOpenLevelSelect: () => {
+        if (!controller || controller.isAnimating) return;
+        const wasPlaying = controller.state === 'playing';
+        if (wasPlaying) {
+          controller._stopTimer();
+        }
+        ui.showLevelSelectModal(controller.getProgress(), GAME_CONFIG.boardShapes, {
+          onSelectLevel: (lv, shapeName) => {
+            ui.hideModal();
+            if (controller.selectLevel(lv)) {
+              sound.playSelect();
+              ui.showToast(`已进入第 ${lv} 关 · ${shapeName}`, 1800);
+            }
+          },
+          onClose: () => {
+            if (wasPlaying && controller.state === 'playing') {
+              controller._startTimer();
+            }
+          },
+        });
+      },
       onRequestDifficulty: (targetDiffId) => {
         if (!controller || targetDiffId === controller.difficultyId) return;
+        ui.hideLevelSelectModal(false);
         const targetDiff = getDifficultyConfig(targetDiffId, GAME_CONFIG);
         const wasPlaying = controller.state === 'playing';
         if (wasPlaying) {
@@ -156,7 +178,10 @@
           renderer.spawnFloatingText(a, b, `🐟 巴沙鱼暴击 +${bonus}`);
         },
         onToast: (msg) => {
-          ui.showToast(msg, GAME_CONFIG.animation.toastDurationMs);
+          const dur = typeof msg === 'string' && msg.startsWith('已自动续上：')
+            ? 2000
+            : GAME_CONFIG.animation.toastDurationMs;
+          ui.showToast(msg, dur);
         },
         onStateChange: (snapshot) => {
           ui.updateState(snapshot);
@@ -197,9 +222,15 @@
       },
     });
 
-    // 快捷键支持（空格暂停、H 提示、R 重排）
+    // 快捷键支持（Esc 关闭选关面板、空格暂停、H 提示、R 重排）
     window.addEventListener('keydown', (e) => {
       if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+      if (e.code === 'Escape' && ui.isLevelSelectOpen()) {
+        e.preventDefault();
+        ui.hideLevelSelectModal(true);
+        return;
+      }
+      if (ui.isLevelSelectOpen()) return;
       if (e.code === 'Space') {
         e.preventDefault();
         controller.togglePause();
@@ -210,6 +241,15 @@
       }
     });
 
+    // 页面隐藏或关闭前静默补充保存一次当前精确倒计时与棋盘进度
+    const flushSession = () => {
+      if (controller) controller.saveSession();
+    };
+    window.addEventListener('pagehide', flushSession);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flushSession();
+    });
+
     ui.renderPhoto(GAME_CONFIG.photo);
     ui.renderLogo(GAME_CONFIG.logo);
     ui.renderDifficultySwitcher(difficultyList, controller.difficultyId);
@@ -218,6 +258,7 @@
     controller.setIconLibrary(iconEntries, {
       rows: GAME_CONFIG.board.defaultRows,
       cols: GAME_CONFIG.board.defaultCols,
+      restoreSession: true,
     });
 
     // 确保字体与图片到位后重新测算棋盘尺寸，最大化填充剩余空间
